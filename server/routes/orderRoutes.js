@@ -1,10 +1,64 @@
-﻿import express from "express";
+import express from "express";
 import Order from "../models/Order.js";
 import Product from "../models/Product.js";
 import Coupon from "../models/Coupon.js";
 import { protect, adminOnly } from "../middleware/authMiddleware.js";
+import { sendEmail } from "../utils/sendEmail.js";
 
 const router = express.Router();
+
+const formatOrderEmail = (order, customerName, heading, introText) => {
+  const itemsRows = order.items
+    .map(
+      (item) => `
+      <tr>
+        <td style="padding: 8px 0; border-bottom: 1px solid #f3f4f6;">${item.name} × ${item.quantity}</td>
+        <td style="padding: 8px 0; border-bottom: 1px solid #f3f4f6; text-align: right;">₹${(
+          item.price * item.quantity
+        ).toLocaleString("en-IN")}</td>
+      </tr>`
+    )
+    .join("");
+
+  return `
+    <div style="font-family: Arial, sans-serif; max-width: 560px; margin: auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px;">
+      <h2 style="color: #111827; margin-bottom: 6px;">${heading}</h2>
+      <p style="color: #374151;">Hi <strong>${customerName}</strong>,</p>
+      <p style="color: #374151;">${introText}</p>
+      <div style="background: #f9fafb; padding: 12px 16px; border-radius: 8px; margin: 16px 0; font-size: 14px;">
+        <div><strong>Order ID:</strong> ${order.orderNumber}</div>
+        <div><strong>Status:</strong> ${order.status}</div>
+        <div><strong>Payment:</strong> ${order.paymentMethod}</div>
+        <div><strong>Delivery Address:</strong> ${order.shippingAddress} (${order.phone})</div>
+      </div>
+      <table style="width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 12px;">
+        <thead>
+          <tr>
+            <th style="text-align: left; padding-bottom: 8px; border-bottom: 2px solid #e5e7eb;">Item</th>
+            <th style="text-align: right; padding-bottom: 8px; border-bottom: 2px solid #e5e7eb;">Amount</th>
+          </tr>
+        </thead>
+        <tbody>${itemsRows}</tbody>
+      </table>
+      <div style="font-size: 14px; text-align: right; color: #374151;">
+        <div>Subtotal: ₹${(order.subtotal ?? order.totalAmount).toLocaleString("en-IN")}</div>
+        ${
+          order.discountAmount > 0
+            ? `<div style="color: #16a34a;">Discount (${order.couponCode}): -₹${order.discountAmount.toLocaleString("en-IN")}</div>`
+            : ""
+        }
+        ${
+          order.gstAmount > 0
+            ? `<div>Electronics GST: ₹${order.gstAmount.toLocaleString("en-IN")}</div>`
+            : ""
+        }
+        <div style="font-size: 17px; font-weight: bold; color: #111827; margin-top: 6px;">
+          Total Paid/Payable: ₹${order.totalAmount.toLocaleString("en-IN")}
+        </div>
+      </div>
+    </div>
+  `;
+};
 
 router.post("/validate-coupon", protect, async (req, res) => {
   try {
@@ -30,12 +84,28 @@ router.post("/validate-coupon", protect, async (req, res) => {
 
 router.post("/", protect, async (req, res) => {
   try {
-    const { items, subtotal, couponCode, discountAmount, gstAmount, totalAmount, shippingAddress, phone, paymentMethod } = req.body;
+    const {
+      items,
+      subtotal,
+      couponCode,
+      discountAmount,
+      gstAmount,
+      totalAmount,
+      shippingAddress,
+      phone,
+      paymentMethod,
+      paymentId,
+    } = req.body;
+
     if (!items || items.length === 0) {
       return res.status(400).json({ message: "Cart is empty" });
     }
 
     const orderNumber = "ORD-" + Date.now().toString().slice(-6);
+    const formattedPayment = paymentId
+      ? `${paymentMethod} (Ref: ${paymentId})`
+      : paymentMethod;
+
     const order = await Order.create({
       orderNumber,
       user: req.user._id,
@@ -47,7 +117,7 @@ router.post("/", protect, async (req, res) => {
       totalAmount,
       shippingAddress,
       phone,
-      paymentMethod,
+      paymentMethod: formattedPayment,
     });
 
     for (const item of items) {
@@ -55,6 +125,18 @@ router.post("/", protect, async (req, res) => {
         $inc: { stock: -item.quantity },
       });
     }
+
+    sendEmail({
+      toEmail: req.user.email,
+      toName: req.user.fullName,
+      subject: `ShopSphere Order Confirmed — ${order.orderNumber}`,
+      htmlContent: formatOrderEmail(
+        order,
+        req.user.fullName,
+        "Thank You for Your Order!",
+        "Your order has been confirmed and is being prepared for dispatch."
+      ),
+    }).catch((err) => console.error("Order confirmation email failed:", err.message));
 
     res.status(201).json(order);
   } catch (error) {
@@ -77,7 +159,9 @@ router.put("/:id/cancel", protect, async (req, res) => {
     if (!order) return res.status(404).json({ message: "Order not found" });
 
     if (order.status !== "Confirmed") {
-      return res.status(400).json({ message: "Only confirmed orders that have not shipped can be cancelled." });
+      return res
+        .status(400)
+        .json({ message: "Only confirmed orders that have not shipped can be cancelled." });
     }
 
     order.status = "Cancelled";
@@ -88,6 +172,18 @@ router.put("/:id/cancel", protect, async (req, res) => {
         $inc: { stock: item.quantity },
       });
     }
+
+    sendEmail({
+      toEmail: req.user.email,
+      toName: req.user.fullName,
+      subject: `ShopSphere Order Cancelled — ${order.orderNumber}`,
+      htmlContent: formatOrderEmail(
+        order,
+        req.user.fullName,
+        "Your Order Has Been Cancelled",
+        "As requested, your order has been cancelled and item stock has been restored."
+      ),
+    }).catch((err) => console.error("Order cancellation email failed:", err.message));
 
     res.json(order);
   } catch (error) {
@@ -112,7 +208,31 @@ router.put("/:id/status", protect, adminOnly, async (req, res) => {
       req.params.id,
       { status: req.body.status },
       { new: true }
-    );
+    ).populate("user", "fullName email");
+
+    if (!order) return res.status(404).json({ message: "Order not found" });
+
+    if (order.user?.email) {
+      const statusMessages = {
+        Shipped: "Great news! Your ShopSphere package has been shipped and is on its way.",
+        Delivered: "Your ShopSphere order has been delivered. We hope you enjoy your purchase!",
+        Cancelled: "Your ShopSphere order status has been updated to Cancelled.",
+        Confirmed: "Your ShopSphere order is confirmed.",
+      };
+
+      sendEmail({
+        toEmail: order.user.email,
+        toName: order.user.fullName,
+        subject: `Order ${order.orderNumber} is now ${order.status} — ShopSphere`,
+        htmlContent: formatOrderEmail(
+          order,
+          order.user.fullName,
+          `Order Update: ${order.status}`,
+          statusMessages[order.status] || `Your order status is now ${order.status}.`
+        ),
+      }).catch((err) => console.error("Status update email failed:", err.message));
+    }
+
     res.json(order);
   } catch (error) {
     res.status(500).json({ message: error.message });

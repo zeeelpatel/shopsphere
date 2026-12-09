@@ -1,6 +1,8 @@
-﻿import express from "express";
+import express from "express";
 import Product from "../models/Product.js";
+import Order from "../models/Order.js";
 import { protect, adminOnly } from "../middleware/authMiddleware.js";
+import { sendEmail } from "../utils/sendEmail.js";
 
 const router = express.Router();
 
@@ -10,7 +12,7 @@ router.get("/", async (req, res) => {
     const query = {};
 
     if (category && category !== "All") query.category = category;
-    if (search) query.name = { $regex: search,$options: "i" };
+    if (search) query.name = { $regex: search, $options: "i" };
     if (minPrice || maxPrice) {
       query.price = {};
       if (minPrice) query.price.$gte = Number(minPrice);
@@ -54,12 +56,39 @@ router.put("/:id", protect, adminOnly, async (req, res) => {
     const product = await Product.findById(req.params.id);
     if (!product) return res.status(404).json({ message: "Product not found" });
 
+    const previousStock = product.stock;
+    const nextStock = stock !== undefined ? Number(stock) : product.stock;
+
     product.name = name ?? product.name;
     product.description = description ?? product.description;
     product.price = price !== undefined ? Number(price) : product.price;
     product.category = category ?? product.category;
-    product.stock = stock !== undefined ? Number(stock) : product.stock;
+    product.stock = nextStock;
     product.imageUrl = imageUrl ?? product.imageUrl;
+
+    // Trigger back-in-stock emails if item was out of stock and is now restocked
+    const subscribers = [...(product.stockAlerts || [])];
+    if (previousStock <= 0 && nextStock > 0 && subscribers.length > 0) {
+      product.stockAlerts = [];
+      const clientUrl = (process.env.CLIENT_URL || "https://shopsphere-seven-delta.vercel.app").replace(/\/$/, "");
+      const productLink = `${clientUrl}/product/${product._id}`;
+
+      for (const subscriberEmail of subscribers) {
+        sendEmail({
+          toEmail: subscriberEmail,
+          subject: `Back in Stock: ${product.name} — ShopSphere`,
+          htmlContent: `
+            <div style="font-family: Arial, sans-serif; max-width: 520px; margin: auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px;">
+              <h2 style="color: #111827;">Good News! It's Back in Stock</h2>
+              <p><strong>${product.name}</strong> (₹${product.price.toLocaleString("en-IN")}) is available again on ShopSphere.</p>
+              <a href="${productLink}" style="display: inline-block; padding: 12px 24px; margin: 16px 0; background-color: #111827; color: #facc15; text-decoration: none; font-weight: bold; border-radius: 8px;">
+                View Product Now
+              </a>
+            </div>
+          `,
+        }).catch((err) => console.error("Stock alert email error:", err.message));
+      }
+    }
 
     const updated = await product.save();
     res.json(updated);
@@ -68,12 +97,24 @@ router.put("/:id", protect, adminOnly, async (req, res) => {
   }
 });
 
-// POST /api/products/:id/reviews
+// POST /api/products/:id/reviews (Verified buyers only)
 router.post("/:id/reviews", protect, async (req, res) => {
   try {
     const { rating, comment } = req.body;
     const product = await Product.findById(req.params.id);
     if (!product) return res.status(404).json({ message: "Product not found" });
+
+    const hasPurchased = await Order.exists({
+      user: req.user._id,
+      status: { $ne: "Cancelled" },
+      "items.product": product._id,
+    });
+
+    if (!hasPurchased) {
+      return res.status(403).json({
+        message: "Only verified buyers who have ordered this product can submit a review.",
+      });
+    }
 
     const existingReview = product.reviews.find(
       (r) => r.user.toString() === req.user._id.toString()
@@ -104,7 +145,7 @@ router.post("/:id/reviews", protect, async (req, res) => {
   }
 });
 
-// POST /api/products/:id/reviews/:reviewId/helpful (Toggle helpful vote)
+// POST /api/products/:id/reviews/:reviewId/helpful
 router.post("/:id/reviews/:reviewId/helpful", protect, async (req, res) => {
   try {
     const product = await Product.findById(req.params.id);
@@ -128,7 +169,7 @@ router.post("/:id/reviews/:reviewId/helpful", protect, async (req, res) => {
   }
 });
 
-// POST /api/products/:id/questions (Ask a product question)
+// POST /api/products/:id/questions
 router.post("/:id/questions", protect, async (req, res) => {
   try {
     const questionText = req.body.question?.trim();
@@ -150,7 +191,7 @@ router.post("/:id/questions", protect, async (req, res) => {
   }
 });
 
-// PUT /api/products/:id/questions/:qId/answer (Admin answers a question)
+// PUT /api/products/:id/questions/:qId/answer
 router.put("/:id/questions/:qId/answer", protect, adminOnly, async (req, res) => {
   try {
     const answerText = req.body.answer?.trim();
@@ -172,7 +213,7 @@ router.put("/:id/questions/:qId/answer", protect, adminOnly, async (req, res) =>
   }
 });
 
-// POST /api/products/:id/stock-alert (Subscribe for back-in-stock notification)
+// POST /api/products/:id/stock-alert
 router.post("/:id/stock-alert", async (req, res) => {
   try {
     const email = req.body.email?.trim().toLowerCase();
