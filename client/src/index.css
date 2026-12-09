@@ -1,0 +1,56 @@
+﻿html, body {
+  max-width: 100%;
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Fluid Hero Typography for Mobile, Half-Window & Desktop */
+.hero-title {
+  font-size: clamp(1.65rem, 3.5vw, 2.75rem);
+  line-height: 1.2;
+}
+
+.hero-subtitle {
+  font-size: clamp(0.95rem, 1.5vw, 1.15rem);
+}
+
+/* Touch-friendly horizontal scroll for category pills on narrow displays */
+.category-scroll {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 0.5rem;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+}
+.category-scroll::-webkit-scrollbar {
+  display: none;
+}
+.category-scroll .btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Adaptive Product Card Image Height */
+.product-card-img {
+  height: 165px;
+  object-fit: cover;
+}
+@media (min-width: 768px) {
+  .product-card-img {
+    height: 200px;
+  }
+}
+
+/* Extra bottom padding on mobile/half-screen so bottom nav never covers content */
+@media (max-width: 991.98px) {
+  body {
+    padding-bottom: 68px;
+  }
+  .compare-floating-bar {
+    bottom: 72px !important;
+    width: calc(100% - 24px);
+    max-width: 440px;
+    justify-content: space-between;
+  }
+}

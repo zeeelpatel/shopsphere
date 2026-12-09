@@ -1,0 +1,595 @@
+﻿import { useEffect, useState } from "react";
+import axios from "axios";
+import { useAuth } from "../context/AuthContext";
+
+export default function Admin() {
+  const { user } = useAuth();
+  const [products, setProducts] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [coupons, setCoupons] = useState([]);
+  const [editingId, setEditingId] = useState(null);
+  const [uploading, setUploading] = useState(false);
+
+  const [form, setForm] = useState({
+    name: "",
+    description: "",
+    price: "",
+    category: "Electronics",
+    stock: 10,
+    imageUrl: "",
+  });
+
+  const [couponForm, setCouponForm] = useState({
+    code: "",
+    type: "percent",
+    value: "",
+    label: "",
+  });
+
+  const headers = { Authorization: "Bearer " + user?.token };
+
+  const loadData = async () => {
+    const [prodRes, ordRes, userRes, coupRes] = await Promise.all([
+      axios.get("http://localhost:5000/api/products"),
+      axios.get("http://localhost:5000/api/orders", { headers }),
+      axios.get("http://localhost:5000/api/auth/users", { headers }),
+      axios.get("http://localhost:5000/api/coupons", { headers }),
+    ]);
+    setProducts(prodRes.data);
+    setOrders(ordRes.data);
+    setUsers(userRes.data);
+    setCoupons(coupRes.data);
+  };
+
+  useEffect(() => {
+    if (user?.role === "admin") loadData();
+  }, [user]);
+
+  const resetForm = () => {
+    setEditingId(null);
+    setForm({ name: "", description: "", price: "", category: "Electronics", stock: 10, imageUrl: "" });
+  };
+
+  const handleImageUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const formData = new FormData();
+    formData.append("image", file);
+    setUploading(true);
+    try {
+      const res = await axios.post("http://localhost:5000/api/upload", formData, {
+        headers: {
+          Authorization: "Bearer " + user?.token,
+          "Content-Type": "multipart/form-data",
+        },
+      });
+      setForm((prev) => ({ ...prev, imageUrl: res.data.imageUrl }));
+    } catch (err) {
+      alert(err.response?.data?.message || "Image upload failed");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleSaveProduct = async (e) => {
+    e.preventDefault();
+    const payload = { ...form, price: Number(form.price), stock: Number(form.stock) };
+    if (editingId) {
+      await axios.put(`http://localhost:5000/api/products/${editingId}`, payload, { headers });
+    } else {
+      await axios.post("http://localhost:5000/api/products", payload, { headers });
+    }
+    resetForm();
+    loadData();
+  };
+
+  const startEditProduct = (product) => {
+    setEditingId(product._id);
+    setForm({
+      name: product.name,
+      description: product.description,
+      price: product.price,
+      category: product.category,
+      stock: product.stock,
+      imageUrl: product.imageUrl,
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleDeleteProduct = async (id) => {
+    await axios.delete("http://localhost:5000/api/products/" + id, { headers });
+    loadData();
+  };
+
+  const handleCreateCoupon = async (e) => {
+    e.preventDefault();
+    try {
+      await axios.post("http://localhost:5000/api/coupons", couponForm, { headers });
+      setCouponForm({ code: "", type: "percent", value: "", label: "" });
+      loadData();
+    } catch (err) {
+      alert(err.response?.data?.message || "Failed to create coupon");
+    }
+  };
+
+  const handleToggleCoupon = async (id) => {
+    await axios.put(`http://localhost:5000/api/coupons/${id}/toggle`, {}, { headers });
+    loadData();
+  };
+
+  const handleDeleteCoupon = async (id) => {
+    await axios.delete(`http://localhost:5000/api/coupons/${id}`, { headers });
+    loadData();
+  };
+
+  const handleStatusChange = async (id, status) => {
+    await axios.put("http://localhost:5000/api/orders/" + id + "/status", { status }, { headers });
+    loadData();
+  };
+
+  const handleTogglePermission = async (targetUser) => {
+    const newRole = targetUser.role === "admin" ? "customer" : "admin";
+    await axios.put(
+      "http://localhost:5000/api/auth/users/" + targetUser._id + "/role",
+      { role: newRole },
+      { headers }
+    );
+    loadData();
+  };
+
+  if (user?.role !== "admin") {
+    return <div className="container py-5 text-center text-danger">Admins only.</div>;
+  }
+
+  const activeOrders = orders.filter((o) => o.status !== "Cancelled");
+  const totalRevenue = activeOrders.reduce((sum, o) => sum + o.totalAmount, 0);
+  const lowStockCount = products.filter((p) => p.stock <= 5).length;
+
+  const categoryStats = ["Electronics", "Audio & Wearables", "Workspace", "Lifestyle"].map((cat) => {
+    const catProducts = products.filter((p) => p.category === cat);
+    const totalStock = catProducts.reduce((sum, p) => sum + p.stock, 0);
+    return { name: cat, count: catProducts.length, totalStock };
+  });
+
+  const statusStats = ["Confirmed", "Shipped", "Delivered", "Cancelled"].map((st) => ({
+    status: st,
+    count: orders.filter((o) => o.status === st).length,
+  }));
+
+  return (
+    <div className="container py-4">
+      <h2 className="fw-bold mb-4">Admin Dashboard</h2>
+
+      {/* Analytics KPI Cards */}
+      <div className="row g-3 mb-4">
+        <div className="col-sm-6 col-lg-3">
+          <div className="card border-0 shadow-sm rounded-4 p-3 bg-dark text-light">
+            <div className="small text-secondary">Total Revenue</div>
+            <div className="fs-4 fw-bold text-warning">₹{totalRevenue.toLocaleString("en-IN")}</div>
+          </div>
+        </div>
+        <div className="col-sm-6 col-lg-3">
+          <div className="card border-0 shadow-sm rounded-4 p-3">
+            <div className="small text-muted">Total Orders</div>
+            <div className="fs-4 fw-bold">{orders.length}</div>
+          </div>
+        </div>
+        <div className="col-sm-6 col-lg-3">
+          <div className="card border-0 shadow-sm rounded-4 p-3">
+            <div className="small text-muted">Catalog Products</div>
+            <div className="fs-4 fw-bold">{products.length}</div>
+          </div>
+        </div>
+        <div className="col-sm-6 col-lg-3">
+          <div className="card border-0 shadow-sm rounded-4 p-3">
+            <div className="small text-muted">Low Stock Alerts (≤5)</div>
+            <div className={"fs-4 fw-bold " + (lowStockCount > 0 ? "text-danger" : "text-success")}>
+              {lowStockCount}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Category & Order Status Charts */}
+      <div className="row g-4 mb-4">
+        <div className="col-md-6">
+          <div className="card border-0 shadow-sm rounded-4 p-4 h-100">
+            <h6 className="fw-bold mb-3">Inventory Distribution by Category</h6>
+            {categoryStats.map((c) => {
+              const pct = products.length ? Math.round((c.count / products.length) * 100) : 0;
+              return (
+                <div key={c.name} className="mb-3">
+                  <div className="d-flex justify-content-between small mb-1">
+                    <span className="fw-semibold">{c.name}</span>
+                    <span className="text-muted">{c.count} items ({c.totalStock} units)</span>
+                  </div>
+                  <div className="progress" style={{ height: "8px" }}>
+                    <div className="progress-bar bg-dark" style={{ width: `${pct}%` }}></div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="col-md-6">
+          <div className="card border-0 shadow-sm rounded-4 p-4 h-100">
+            <h6 className="fw-bold mb-3">Order Fulfillment Breakdown</h6>
+            {statusStats.map((s) => {
+              const pct = orders.length ? Math.round((s.count / orders.length) * 100) : 0;
+              const barColor =
+                s.status === "Delivered"
+                  ? "bg-success"
+                  : s.status === "Cancelled"
+                  ? "bg-danger"
+                  : s.status === "Shipped"
+                  ? "bg-info"
+                  : "bg-warning";
+              return (
+                <div key={s.status} className="mb-3">
+                  <div className="d-flex justify-content-between small mb-1">
+                    <span className="fw-semibold">{s.status}</span>
+                    <span className="text-muted">{s.count} orders ({pct}%)</span>
+                  </div>
+                  <div className="progress" style={{ height: "8px" }}>
+                    <div className={`progress-bar ${barColor}`} style={{ width: `${pct}%` }}></div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Add / Edit Product Section */}
+      <div className="card border-0 shadow-sm rounded-4 p-4 mb-4">
+        <div className="d-flex justify-content-between align-items-center mb-3">
+          <h5 className="fw-bold mb-0">
+            {editingId ? "Edit Product" : "Add New Product"}
+          </h5>
+          {editingId && (
+            <button onClick={resetForm} className="btn btn-sm btn-outline-secondary">
+              Cancel Edit
+            </button>
+          )}
+        </div>
+        <form onSubmit={handleSaveProduct} className="row g-3">
+          <div className="col-md-4">
+            <input
+              type="text"
+              className="form-control"
+              placeholder="Product Name"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              required
+            />
+          </div>
+          <div className="col-md-3">
+            <select
+              className="form-select"
+              value={form.category}
+              onChange={(e) => setForm({ ...form, category: e.target.value })}
+            >
+              <option>Electronics</option>
+              <option>Audio & Wearables</option>
+              <option>Workspace</option>
+              <option>Lifestyle</option>
+            </select>
+          </div>
+          <div className="col-md-2">
+            <input
+              type="number"
+              className="form-control"
+              placeholder="Price (₹)"
+              value={form.price}
+              onChange={(e) => setForm({ ...form, price: e.target.value })}
+              required
+            />
+          </div>
+          <div className="col-md-3">
+            <input
+              type="number"
+              className="form-control"
+              placeholder="Stock"
+              value={form.stock}
+              onChange={(e) => setForm({ ...form, stock: e.target.value })}
+              required
+            />
+          </div>
+          <div className="col-md-6">
+            <div className="input-group">
+              <input
+                type="text"
+                className="form-control"
+                placeholder="Image URL or upload from PC →"
+                value={form.imageUrl}
+                onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
+                required
+              />
+              <label className="btn btn-outline-dark mb-0">
+                <i className="bi bi-upload me-1"></i>
+                {uploading ? "Uploading..." : "Upload File"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={handleImageUpload}
+                />
+              </label>
+            </div>
+          </div>
+          <div className="col-md-6">
+            <input
+              type="text"
+              className="form-control"
+              placeholder="Short Description"
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+              required
+            />
+          </div>
+          <div className="col-12">
+            <button type="submit" disabled={uploading} className="btn btn-dark">
+              {editingId ? "Update Product" : "Add Product"}
+            </button>
+          </div>
+        </form>
+      </div>
+
+      {/* Promo Code Manager Section */}
+      <div className="card border-0 shadow-sm rounded-4 p-4 mb-4">
+        <h5 className="fw-bold mb-3">
+          <i className="bi bi-tag-fill text-warning me-2"></i>Promo Code Manager
+        </h5>
+        <form onSubmit={handleCreateCoupon} className="row g-2 mb-3">
+          <div className="col-md-3">
+            <input
+              type="text"
+              className="form-control text-uppercase"
+              placeholder="Code (e.g. SAVE25)"
+              value={couponForm.code}
+              onChange={(e) => setCouponForm({ ...couponForm, code: e.target.value })}
+              required
+            />
+          </div>
+          <div className="col-md-2">
+            <select
+              className="form-select"
+              value={couponForm.type}
+              onChange={(e) => setCouponForm({ ...couponForm, type: e.target.value })}
+            >
+              <option value="percent">Percent (%)</option>
+              <option value="flat">Flat (₹)</option>
+            </select>
+          </div>
+          <div className="col-md-2">
+            <input
+              type="number"
+              className="form-control"
+              placeholder="Value"
+              value={couponForm.value}
+              onChange={(e) => setCouponForm({ ...couponForm, value: e.target.value })}
+              required
+            />
+          </div>
+          <div className="col-md-3">
+            <input
+              type="text"
+              className="form-control"
+              placeholder="Label (e.g. 25% Monsoon Deal)"
+              value={couponForm.label}
+              onChange={(e) => setCouponForm({ ...couponForm, label: e.target.value })}
+              required
+            />
+          </div>
+          <div className="col-md-2">
+            <button type="submit" className="btn btn-dark w-100">+ Add Coupon</button>
+          </div>
+        </form>
+
+        <div className="table-responsive">
+          <table className="table align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Discount</th>
+                <th>Label</th>
+                <th>Status</th>
+                <th className="text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {coupons.map((c) => (
+                <tr key={c._id}>
+                  <td className="fw-bold">{c.code}</td>
+                  <td>{c.type === "percent" ? `${c.value}%` : `₹${c.value}`}</td>
+                  <td className="small">{c.label}</td>
+                  <td>
+                    <span className={"badge " + (c.isActive ? "bg-success" : "bg-secondary")}>
+                      {c.isActive ? "Active" : "Paused"}
+                    </span>
+                  </td>
+                  <td className="text-end">
+                    <button
+                      onClick={() => handleToggleCoupon(c._id)}
+                      className="btn btn-sm btn-outline-secondary me-2"
+                    >
+                      {c.isActive ? "Pause" : "Activate"}
+                    </button>
+                    <button
+                      onClick={() => handleDeleteCoupon(c._id)}
+                      className="btn btn-sm btn-outline-danger"
+                    >
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Catalog Inventory Section */}
+      <div className="card border-0 shadow-sm rounded-4 p-4 mb-4">
+        <h5 className="fw-bold mb-3">Catalog Inventory ({products.length})</h5>
+        <div className="table-responsive">
+          <table className="table align-middle">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Category</th>
+                <th>Price</th>
+                <th>Stock</th>
+                <th className="text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {products.map((p) => (
+                <tr key={p._id}>
+                  <td className="fw-semibold">{p.name}</td>
+                  <td>{p.category}</td>
+                  <td>₹{p.price.toLocaleString("en-IN")}</td>
+                  <td>
+                    <span className={"badge " + (p.stock <= 5 ? "bg-danger" : "bg-light text-dark border")}>
+                      {p.stock}
+                    </span>
+                  </td>
+                  <td className="text-end">
+                    <button
+                      onClick={() => startEditProduct(p)}
+                      className="btn btn-sm btn-outline-primary me-2"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      onClick={() => handleDeleteProduct(p._id)}
+                      className="btn btn-sm btn-outline-danger"
+                    >
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* User Permissions Section */}
+      <div className="card border-0 shadow-sm rounded-4 p-4 mb-4">
+        <div className="d-flex justify-content-between align-items-center mb-3">
+          <div>
+            <h5 className="fw-bold mb-0">
+              <i className="bi bi-shield-lock-fill text-warning me-2"></i>
+              User Permissions (Product Management Access)
+            </h5>
+            <small className="text-muted">
+              Control which users are allowed to add, edit, or delete products.
+            </small>
+          </div>
+          <span className="badge bg-dark">{users.length} Users</span>
+        </div>
+
+        <div className="table-responsive">
+          <table className="table align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Current Role</th>
+                <th>Can Add Products?</th>
+                <th className="text-end">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((u) => {
+                const canAdd = u.role === "admin";
+                const isSelf = u._id === user._id;
+                return (
+                  <tr key={u._id}>
+                    <td className="fw-semibold">
+                      {u.fullName} {isSelf && <span className="badge bg-secondary ms-1">You</span>}
+                    </td>
+                    <td>{u.email}</td>
+                    <td>
+                      <span className={"badge " + (canAdd ? "bg-warning text-dark" : "bg-light text-dark border")}>
+                        {u.role.toUpperCase()}
+                      </span>
+                    </td>
+                    <td>
+                      {canAdd ? (
+                        <span className="text-success fw-semibold">
+                          <i className="bi bi-check-circle-fill me-1"></i>Allowed
+                        </span>
+                      ) : (
+                        <span className="text-muted">
+                          <i className="bi bi-x-circle me-1"></i>Customer Only
+                        </span>
+                      )}
+                    </td>
+                    <td className="text-end">
+                      <button
+                        disabled={isSelf}
+                        onClick={() => handleTogglePermission(u)}
+                        className={"btn btn-sm " + (canAdd ? "btn-outline-danger" : "btn-dark")}
+                      >
+                        {isSelf
+                          ? "Primary Admin"
+                          : canAdd
+                          ? "Revoke Permission"
+                          : "Allow Add Product"}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Customer Orders Section */}
+      <div className="card border-0 shadow-sm rounded-4 p-4">
+        <h5 className="fw-bold mb-3">Customer Orders ({orders.length})</h5>
+        <div className="table-responsive">
+          <table className="table align-middle">
+            <thead>
+              <tr>
+                <th>Order #</th>
+                <th>Customer</th>
+                <th>Total</th>
+                <th>Address</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {orders.map((o) => (
+                <tr key={o._id}>
+                  <td className="fw-bold">{o.orderNumber}</td>
+                  <td>{o.user?.fullName}</td>
+                  <td>₹{o.totalAmount.toLocaleString("en-IN")}</td>
+                  <td className="small">{o.shippingAddress}</td>
+                  <td>
+                    <select
+                      className="form-select form-select-sm"
+                      value={o.status}
+                      onChange={(e) => handleStatusChange(o._id, e.target.value)}
+                    >
+                      <option>Confirmed</option>
+                      <option>Shipped</option>
+                      <option>Delivered</option>
+                      <option>Cancelled</option>
+                    </select>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
