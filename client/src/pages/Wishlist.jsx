@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext";
@@ -12,7 +12,7 @@ export default function Wishlist() {
 
   const loadWishlist = async () => {
     try {
-      const res = await axios.get("http://localhost:5000/api/auth/wishlist", {
+      const res = await axios.get("/api/auth/wishlist", {
         headers: { Authorization: "Bearer " + user.token },
       });
       setItems(res.data);

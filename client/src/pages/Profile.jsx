@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { Navigate } from "react-router-dom";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext";
@@ -36,7 +36,7 @@ export default function Profile() {
       const payload = { fullName, email };
       if (password) payload.password = password;
 
-      const res = await axios.put("http://localhost:5000/api/auth/profile", payload, {
+      const res = await axios.put("/api/auth/profile", payload, {
         headers: { Authorization: "Bearer " + user.token },
       });
 
@@ -56,7 +56,7 @@ export default function Profile() {
     setAddingAddr(true);
     try {
       const res = await axios.post(
-        "http://localhost:5000/api/auth/addresses",
+        "/api/auth/addresses",
         { label: addrLabel, phone: addrPhone, address: addrText },
         { headers: { Authorization: "Bearer " + user.token } }
       );
@@ -73,7 +73,7 @@ export default function Profile() {
   const handleDeleteAddress = async (addrId) => {
     try {
       const res = await axios.delete(
-        `http://localhost:5000/api/auth/addresses/${addrId}`,
+        `/api/auth/addresses/${addrId}`,
         { headers: { Authorization: "Bearer " + user.token } }
       );
       updateSavedAddresses(res.data.savedAddresses);

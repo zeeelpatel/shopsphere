@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext";
@@ -12,7 +12,7 @@ export default function OrderSuccess() {
   useEffect(() => {
     const fetchOrder = async () => {
       try {
-        const res = await axios.get("http://localhost:5000/api/orders/my", {
+        const res = await axios.get("/api/orders/my", {
           headers: { Authorization: "Bearer " + user.token },
         });
         const matched = res.data.find((o) => o._id === id);

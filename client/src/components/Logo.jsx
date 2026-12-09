@@ -1,4 +1,4 @@
-﻿export default function Logo({ showText = true }) {
+export default function Logo({ showText = true }) {
   return (
     <span className="d-inline-flex align-items-center gap-2 user-select-none">
       <span className="position-relative d-inline-flex align-items-center justify-content-center" style={{ width: "38px", height: "38px" }}>

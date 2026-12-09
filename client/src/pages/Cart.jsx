@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { useCart } from "../context/CartContext";
@@ -39,7 +39,7 @@ export default function Cart() {
     }
     try {
       const res = await axios.post(
-        "http://localhost:5000/api/orders/validate-coupon",
+        "/api/orders/validate-coupon",
         { code: couponInput, subtotal: cartTotal },
         { headers: { Authorization: "Bearer " + user.token } }
       );
@@ -75,7 +75,7 @@ export default function Cart() {
       }));
 
       const res = await axios.post(
-        "http://localhost:5000/api/orders",
+        "/api/orders",
         {
           items,
           subtotal: cartTotal,

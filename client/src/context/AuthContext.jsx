@@ -1,4 +1,4 @@
-﻿import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useState } from "react";
 import axios from "axios";
 
 const AuthContext = createContext();
@@ -34,7 +34,7 @@ export const AuthProvider = ({ children }) => {
   const toggleWishlist = async (productId) => {
     if (!user) return false;
     const res = await axios.post(
-      `http://localhost:5000/api/auth/wishlist/${productId}`,
+      `/api/auth/wishlist/${productId}`,
       {},
       { headers: { Authorization: "Bearer " + user.token } }
     );

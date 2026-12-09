@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { useCart } from "../context/CartContext";
@@ -38,11 +38,11 @@ export default function Home() {
       if (minPrice !== "") params.minPrice = minPrice;
       if (maxPrice !== "") params.maxPrice = maxPrice;
 
-      const res = await axios.get("http://localhost:5000/api/products", { params });
+      const res = await axios.get("/api/products", { params });
       setProducts(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       console.error(err);
-      setFetchError("Could not connect to backend server (http://localhost:5000). Make sure the server terminal is running.");
+      setFetchError("Could not connect to backend server (). Make sure the server terminal is running.");
     } finally {
       setLoading(false);
     }

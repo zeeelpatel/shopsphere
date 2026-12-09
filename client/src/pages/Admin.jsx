@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext";
 
@@ -31,10 +31,10 @@ export default function Admin() {
 
   const loadData = async () => {
     const [prodRes, ordRes, userRes, coupRes] = await Promise.all([
-      axios.get("http://localhost:5000/api/products"),
-      axios.get("http://localhost:5000/api/orders", { headers }),
-      axios.get("http://localhost:5000/api/auth/users", { headers }),
-      axios.get("http://localhost:5000/api/coupons", { headers }),
+      axios.get("/api/products"),
+      axios.get("/api/orders", { headers }),
+      axios.get("/api/auth/users", { headers }),
+      axios.get("/api/coupons", { headers }),
     ]);
     setProducts(prodRes.data);
     setOrders(ordRes.data);
@@ -59,7 +59,7 @@ export default function Admin() {
     formData.append("image", file);
     setUploading(true);
     try {
-      const res = await axios.post("http://localhost:5000/api/upload", formData, {
+      const res = await axios.post("/api/upload", formData, {
         headers: {
           Authorization: "Bearer " + user?.token,
           "Content-Type": "multipart/form-data",
@@ -77,9 +77,9 @@ export default function Admin() {
     e.preventDefault();
     const payload = { ...form, price: Number(form.price), stock: Number(form.stock) };
     if (editingId) {
-      await axios.put(`http://localhost:5000/api/products/${editingId}`, payload, { headers });
+      await axios.put(`/api/products/${editingId}`, payload, { headers });
     } else {
-      await axios.post("http://localhost:5000/api/products", payload, { headers });
+      await axios.post("/api/products", payload, { headers });
     }
     resetForm();
     loadData();
@@ -99,14 +99,14 @@ export default function Admin() {
   };
 
   const handleDeleteProduct = async (id) => {
-    await axios.delete("http://localhost:5000/api/products/" + id, { headers });
+    await axios.delete("/api/products/" + id, { headers });
     loadData();
   };
 
   const handleCreateCoupon = async (e) => {
     e.preventDefault();
     try {
-      await axios.post("http://localhost:5000/api/coupons", couponForm, { headers });
+      await axios.post("/api/coupons", couponForm, { headers });
       setCouponForm({ code: "", type: "percent", value: "", label: "" });
       loadData();
     } catch (err) {
@@ -115,24 +115,24 @@ export default function Admin() {
   };
 
   const handleToggleCoupon = async (id) => {
-    await axios.put(`http://localhost:5000/api/coupons/${id}/toggle`, {}, { headers });
+    await axios.put(`/api/coupons/${id}/toggle`, {}, { headers });
     loadData();
   };
 
   const handleDeleteCoupon = async (id) => {
-    await axios.delete(`http://localhost:5000/api/coupons/${id}`, { headers });
+    await axios.delete(`/api/coupons/${id}`, { headers });
     loadData();
   };
 
   const handleStatusChange = async (id, status) => {
-    await axios.put("http://localhost:5000/api/orders/" + id + "/status", { status }, { headers });
+    await axios.put("/api/orders/" + id + "/status", { status }, { headers });
     loadData();
   };
 
   const handleTogglePermission = async (targetUser) => {
     const newRole = targetUser.role === "admin" ? "customer" : "admin";
     await axios.put(
-      "http://localhost:5000/api/auth/users/" + targetUser._id + "/role",
+      "/api/auth/users/" + targetUser._id + "/role",
       { role: newRole },
       { headers }
     );

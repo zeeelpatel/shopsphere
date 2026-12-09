@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext";
 
@@ -12,7 +12,7 @@ export default function Orders() {
 
   const fetchOrders = async () => {
     try {
-      const res = await axios.get("http://localhost:5000/api/orders/my", {
+      const res = await axios.get("/api/orders/my", {
         headers: { Authorization: "Bearer " + user.token },
       });
       setOrders(res.data);
@@ -30,7 +30,7 @@ export default function Orders() {
   const handleCancelOrder = async (orderId) => {
     try {
       await axios.put(
-        `http://localhost:5000/api/orders/${orderId}/cancel`,
+        `/api/orders/${orderId}/cancel`,
         {},
         { headers: { Authorization: "Bearer " + user.token } }
       );

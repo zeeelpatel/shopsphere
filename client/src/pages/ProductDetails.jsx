@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { useCart } from "../context/CartContext";
@@ -30,7 +30,7 @@ export default function ProductDetails() {
     const fetchProduct = async () => {
       setLoading(true);
       try {
-        const res = await axios.get(`http://localhost:5000/api/products/${id}`);
+        const res = await axios.get(`/api/products/${id}`);
         const prod = res.data;
         setProduct(prod);
 
@@ -42,7 +42,7 @@ export default function ProductDetails() {
         ].slice(0, 6);
         localStorage.setItem("shopsphere_recent", JSON.stringify(updatedRecent));
 
-        const relRes = await axios.get("http://localhost:5000/api/products", {
+        const relRes = await axios.get("/api/products", {
           params: { category: prod.category },
         });
         setRelated(relRes.data.filter((item) => item._id !== prod._id).slice(0, 4));
@@ -76,7 +76,7 @@ export default function ProductDetails() {
     setSubmitting(true);
     try {
       const res = await axios.post(
-        `http://localhost:5000/api/products/${id}/reviews`,
+        `/api/products/${id}/reviews`,
         { rating, comment },
         { headers: { Authorization: "Bearer " + user.token } }
       );
@@ -96,7 +96,7 @@ export default function ProductDetails() {
       return;
     }
     const res = await axios.post(
-      `http://localhost:5000/api/products/${id}/reviews/${reviewId}/helpful`,
+      `/api/products/${id}/reviews/${reviewId}/helpful`,
       {},
       { headers: { Authorization: "Bearer " + user.token } }
     );
@@ -107,7 +107,7 @@ export default function ProductDetails() {
     e.preventDefault();
     if (!questionInput.trim()) return;
     const res = await axios.post(
-      `http://localhost:5000/api/products/${id}/questions`,
+      `/api/products/${id}/questions`,
       { question: questionInput },
       { headers: { Authorization: "Bearer " + user.token } }
     );
@@ -119,7 +119,7 @@ export default function ProductDetails() {
     const answer = answerInputs[qId];
     if (!answer?.trim()) return;
     const res = await axios.put(
-      `http://localhost:5000/api/products/${id}/questions/${qId}/answer`,
+      `/api/products/${id}/questions/${qId}/answer`,
       { answer },
       { headers: { Authorization: "Bearer " + user.token } }
     );
@@ -129,7 +129,7 @@ export default function ProductDetails() {
 
   const handleStockAlert = async (e) => {
     e.preventDefault();
-    const res = await axios.post(`http://localhost:5000/api/products/${id}/stock-alert`, {
+    const res = await axios.post(`/api/products/${id}/stock-alert`, {
       email: alertEmail,
     });
     setAlertMsg(res.data.message);

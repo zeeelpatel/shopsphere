@@ -1,4 +1,4 @@
-﻿import { Link } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useCompare } from "../context/CompareContext";
 import { useCart } from "../context/CartContext";
 
