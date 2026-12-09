@@ -15,6 +15,13 @@ export default function Cart() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [upiId, setUpiId] = useState("");
+  const [cardNumber, setCardNumber] = useState("");
+  const [cardExpiry, setCardExpiry] = useState("");
+  const [cardCvv, setCardCvv] = useState("");
+  const [paymentError, setPaymentError] = useState("");
+
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponError, setCouponError] = useState("");
@@ -55,13 +62,7 @@ export default function Cart() {
     setShippingAddress(addr.address);
   };
 
-  const handleCheckout = async (e) => {
-    e.preventDefault();
-    if (!user) {
-      navigate("/login");
-      return;
-    }
-
+  const submitOrder = async (paymentId = "") => {
     setSubmitting(true);
     setError("");
     try {
@@ -86,17 +87,55 @@ export default function Cart() {
           shippingAddress,
           phone,
           paymentMethod,
+          paymentId,
         },
         { headers: { Authorization: "Bearer " + user.token } }
       );
 
+      setShowPaymentModal(false);
       clearCart();
       navigate(`/order-success/${res.data._id}`);
     } catch (err) {
       setError(err.response?.data?.message || "Checkout failed");
+      setShowPaymentModal(false);
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleCheckout = async (e) => {
+    e.preventDefault();
+    if (!user) {
+      navigate("/login");
+      return;
+    }
+
+    if (paymentMethod === "Cash on Delivery") {
+      await submitOrder();
+    } else {
+      setPaymentError("");
+      setShowPaymentModal(true);
+    }
+  };
+
+  const handleConfirmOnlinePayment = async (e) => {
+    e.preventDefault();
+    setPaymentError("");
+
+    if (paymentMethod === "UPI" && !upiId.includes("@")) {
+      setPaymentError("Enter a valid UPI ID (e.g., name@okaxis or name@upi).");
+      return;
+    }
+    if (paymentMethod === "Credit / Debit Card") {
+      const digits = cardNumber.replace(/\s+/g, "");
+      if (digits.length < 12 || cardCvv.length < 3 || !cardExpiry.includes("/")) {
+        setPaymentError("Enter valid card details (12–16 digit number, MM/YY, and CVV).");
+        return;
+      }
+    }
+
+    const generatedRef = "PAY-" + Date.now().toString().slice(-7);
+    await submitOrder(generatedRef);
   };
 
   if (cart.length === 0) {
@@ -273,12 +312,16 @@ export default function Cart() {
                     onChange={(e) => setPaymentMethod(e.target.value)}
                   >
                     <option value="Cash on Delivery">Cash on Delivery</option>
-                    <option value="UPI">UPI</option>
+                    <option value="UPI">UPI (QR / UPI ID)</option>
                     <option value="Credit / Debit Card">Credit / Debit Card</option>
                   </select>
                 </div>
                 <button type="submit" disabled={submitting} className="btn btn-dark w-100 py-2 fw-semibold">
-                  {submitting ? "Placing Order..." : "Place Order"}
+                  {submitting
+                    ? "Placing Order..."
+                    : paymentMethod === "Cash on Delivery"
+                    ? "Place Order"
+                    : `Proceed to Pay ₹${finalTotal.toLocaleString("en-IN")}`}
                 </button>
               </form>
             ) : (
@@ -289,6 +332,112 @@ export default function Cart() {
           </div>
         </div>
       </div>
+
+      {/* Interactive Online Payment Gateway Modal */}
+      {showPaymentModal && (
+        <div
+          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
+          style={{ backgroundColor: "rgba(0,0,0,0.6)", zIndex: 1055 }}
+        >
+          <div className="card border-0 shadow-lg rounded-4 p-4" style={{ maxWidth: "420px", width: "100%" }}>
+            <div className="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
+              <div>
+                <h5 className="fw-bold mb-0">
+                  <i className="bi bi-shield-check text-success me-2"></i>ShopSphere Secure Pay
+                </h5>
+                <small className="text-muted">{paymentMethod}</small>
+              </div>
+              <button
+                type="button"
+                className="btn-close"
+                disabled={submitting}
+                onClick={() => setShowPaymentModal(false)}
+              ></button>
+            </div>
+
+            <div className="bg-light rounded-3 p-3 d-flex justify-content-between align-items-center mb-3">
+              <span className="small text-muted">Amount Payable</span>
+              <span className="fs-4 fw-bold text-dark">₹{finalTotal.toLocaleString("en-IN")}</span>
+            </div>
+
+            {paymentError && <div className="alert alert-danger py-2 small">{paymentError}</div>}
+
+            <form onSubmit={handleConfirmOnlinePayment}>
+              {paymentMethod === "UPI" ? (
+                <>
+                  <div className="text-center mb-3">
+                    <img
+                      src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(
+                        `upi://pay?pa=shopsphere@upi&pn=ShopSphere&am=${finalTotal}&cu=INR`
+                      )}`}
+                      alt="UPI QR Code"
+                      className="border rounded-3 p-2 bg-white"
+                      style={{ width: "150px", height: "150px" }}
+                    />
+                    <div className="small text-muted mt-1">Scan with any UPI app or enter UPI ID below</div>
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label small fw-semibold">Your UPI ID</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="yourname@okaxis"
+                      value={upiId}
+                      onChange={(e) => setUpiId(e.target.value)}
+                      required
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="mb-3">
+                    <label className="form-label small fw-semibold">Card Number</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="4532 0151 1283 0366"
+                      maxLength={19}
+                      value={cardNumber}
+                      onChange={(e) => setCardNumber(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="row g-2 mb-3">
+                    <div className="col-6">
+                      <label className="form-label small fw-semibold">Expiry (MM/YY)</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder="08/29"
+                        maxLength={5}
+                        value={cardExpiry}
+                        onChange={(e) => setCardExpiry(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="col-6">
+                      <label className="form-label small fw-semibold">CVV</label>
+                      <input
+                        type="password"
+                        className="form-control"
+                        placeholder="•••"
+                        maxLength={4}
+                        value={cardCvv}
+                        onChange={(e) => setCardCvv(e.target.value)}
+                        required
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
+
+              <button type="submit" disabled={submitting} className="btn btn-dark w-100 py-2 fw-semibold">
+                {submitting ? "Verifying Payment..." : `Authorize & Pay ₹${finalTotal.toLocaleString("en-IN")}`}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

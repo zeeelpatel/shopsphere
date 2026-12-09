@@ -139,6 +139,47 @@ export default function Admin() {
     loadData();
   };
 
+  const handleExportOrdersCsv = () => {
+    const csvHeaders = [
+      "Order Number",
+      "Date",
+      "Customer",
+      "Email",
+      "Subtotal (INR)",
+      "Discount (INR)",
+      "GST (INR)",
+      "Total (INR)",
+      "Payment Method",
+      "Status",
+      "Shipping Address",
+    ];
+
+    const rows = orders.map((o) => [
+      o.orderNumber,
+      new Date(o.createdAt).toLocaleDateString("en-IN"),
+      `"${(o.user?.fullName || "").replace(/"/g, '""')}"`,
+      o.user?.email || "",
+      o.subtotal ?? o.totalAmount,
+      o.discountAmount || 0,
+      o.gstAmount || 0,
+      o.totalAmount,
+      `"${(o.paymentMethod || "").replace(/"/g, '""')}"`,
+      o.status,
+      `"${(o.shippingAddress || "").replace(/"/g, '""')}"`,
+    ]);
+
+    const csvContent =
+      "data:text/csv;charset=utf-8," +
+      [csvHeaders.join(","), ...rows.map((r) => r.join(","))].join("\n");
+
+    const link = document.createElement("a");
+    link.setAttribute("href", encodeURI(csvContent));
+    link.setAttribute("download", `shopsphere-sales-${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   if (user?.role !== "admin") {
     return <div className="container py-5 text-center text-danger">Admins only.</div>;
   }
@@ -553,7 +594,14 @@ export default function Admin() {
 
       {/* Customer Orders Section */}
       <div className="card border-0 shadow-sm rounded-4 p-4">
-        <h5 className="fw-bold mb-3">Customer Orders ({orders.length})</h5>
+        <div className="d-flex justify-content-between align-items-center mb-3">
+          <h5 className="fw-bold mb-0">Customer Orders ({orders.length})</h5>
+          {orders.length > 0 && (
+            <button onClick={handleExportOrdersCsv} className="btn btn-sm btn-outline-dark">
+              <i className="bi bi-file-earmark-spreadsheet me-1"></i>Export Sales CSV
+            </button>
+          )}
+        </div>
         <div className="table-responsive">
           <table className="table align-middle">
             <thead>
