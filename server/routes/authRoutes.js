@@ -1,4 +1,4 @@
-﻿import express from "express";
+import express from "express";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -98,10 +98,50 @@ router.post("/forgot-password", async (req, res) => {
     user.resetPasswordExpire = Date.now() + 15 * 60 * 1000;
     await user.save();
 
-    const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+    const clientUrl = (process.env.CLIENT_URL || "http://localhost:5173").replace(/\/$/, "");
     const resetUrl = `${clientUrl}/reset-password/${rawToken}`;
 
-    if (process.env.EMAIL_USER && process.env.EMAIL_PASS && process.env.EMAIL_PASS !== "your_16_char_app_password") {
+    const emailHtml = `
+      <div style="font-family: Arial, sans-serif; max-width: 520px; margin: auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px;">
+        <h2 style="color: #111827;">Reset Your ShopSphere Password</h2>
+        <p>Hi <strong>${user.fullName}</strong>,</p>
+        <p>Click the button below to choose a new password (valid for 15 minutes):</p>
+        <a href="${resetUrl}" style="display: inline-block; padding: 12px 24px; margin: 16px 0; background-color: #111827; color: #facc15; text-decoration: none; font-weight: bold; border-radius: 8px;">
+          Reset Password
+        </a>
+      </div>
+    `;
+
+    if (process.env.BREVO_API_KEY) {
+      const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+          "accept": "application/json",
+          "api-key": process.env.BREVO_API_KEY,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          sender: {
+            name: "ShopSphere Support",
+            email: process.env.EMAIL_USER || "shopspheree.care@gmail.com",
+          },
+          to: [{ email: user.email, name: user.fullName }],
+          subject: "ShopSphere - Reset Your Password",
+          htmlContent: emailHtml,
+        }),
+      });
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.message || `Brevo API error (${response.status})`);
+      }
+
+      return res.json({ message: "Password reset link sent to your email inbox!" });
+    } else if (
+      process.env.EMAIL_USER &&
+      process.env.EMAIL_PASS &&
+      process.env.EMAIL_PASS !== "your_16_char_app_password"
+    ) {
       const transporter = nodemailer.createTransport({
         service: "gmail",
         auth: {
@@ -114,16 +154,7 @@ router.post("/forgot-password", async (req, res) => {
         from: `"ShopSphere Support" <${process.env.EMAIL_USER}>`,
         to: user.email,
         subject: "ShopSphere - Reset Your Password",
-        html: `
-          <div style="font-family: Arial, sans-serif; max-width: 520px; margin: auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px;">
-            <h2 style="color: #111827;">Reset Your ShopSphere Password</h2>
-            <p>Hi <strong>${user.fullName}</strong>,</p>
-            <p>Click the button below to choose a new password (valid for 15 minutes):</p>
-            <a href="${resetUrl}" style="display: inline-block; padding: 12px 24px; margin: 16px 0; background-color: #111827; color: #facc15; text-decoration: none; font-weight: bold; border-radius: 8px;">
-              Reset Password
-            </a>
-          </div>
-        `,
+        html: emailHtml,
       });
 
       return res.json({ message: "Password reset link sent to your email inbox!" });
@@ -131,7 +162,7 @@ router.post("/forgot-password", async (req, res) => {
       console.log("=== PASSWORD RESET LINK ===");
       console.log(resetUrl);
       return res.json({
-        message: "Reset link generated! Check your server console (or add EMAIL_PASS in .env for Gmail delivery).",
+        message: "Reset link generated! Check your server console.",
       });
     }
   } catch (error) {
