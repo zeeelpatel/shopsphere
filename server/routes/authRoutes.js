@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import nodemailer from "nodemailer";
 import User from "../models/User.js";
+import PendingUser from "../models/PendingUser.js";
 import { protect, adminOnly } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
@@ -12,7 +13,60 @@ const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: "7d" });
 };
 
-router.post("/register", async (req, res) => {
+const sendEmail = async ({ toEmail, toName, subject, htmlContent }) => {
+  if (process.env.BREVO_API_KEY) {
+    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        "api-key": process.env.BREVO_API_KEY,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        sender: {
+          name: "ShopSphere",
+          email: process.env.EMAIL_USER || "shopspheree.care@gmail.com",
+        },
+        to: [{ email: toEmail, name: toName || toEmail }],
+        subject,
+        htmlContent,
+      }),
+    });
+
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData.message || `Brevo API error (${response.status})`);
+    }
+    return true;
+  }
+
+  if (
+    process.env.EMAIL_USER &&
+    process.env.EMAIL_PASS &&
+    process.env.EMAIL_PASS !== "your_16_char_app_password"
+  ) {
+    const transporter = nodemailer.createTransport({
+      service: "gmail",
+      auth: {
+        user: process.env.EMAIL_USER,
+        pass: process.env.EMAIL_PASS,
+      },
+    });
+
+    await transporter.sendMail({
+      from: `"ShopSphere" <${process.env.EMAIL_USER}>`,
+      to: toEmail,
+      subject,
+      html: htmlContent,
+    });
+    return true;
+  }
+
+  return false;
+};
+
+// Step 1: Validate registration fields and send 6-digit OTP to email
+router.post("/send-otp", async (req, res) => {
   try {
     const fullName = req.body.fullName?.trim();
     const email = req.body.email?.trim().toLowerCase();
@@ -20,6 +74,9 @@ router.post("/register", async (req, res) => {
 
     if (!fullName || !email || !password) {
       return res.status(400).json({ message: "All fields are required." });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ message: "Password must be at least 6 characters." });
     }
 
     const existingUser = await User.findOne({ email });
@@ -29,12 +86,88 @@ router.post("/register", async (req, res) => {
         .json({ message: "This email is already registered. Please log in instead." });
     }
 
+    const otp = crypto.randomInt(100000, 999999).toString();
+    const otpHash = crypto.createHash("sha256").update(otp).digest("hex");
     const hashedPassword = await bcrypt.hash(password, 10);
-    const user = await User.create({
-      fullName,
-      email,
-      password: hashedPassword,
+
+    await PendingUser.findOneAndUpdate(
+      { email },
+      {
+        fullName,
+        email,
+        password: hashedPassword,
+        otpHash,
+        otpExpire: new Date(Date.now() + 10 * 60 * 1000),
+      },
+      { upsert: true, new: true }
+    );
+
+    const htmlContent = `
+      <div style="font-family: Arial, sans-serif; max-width: 520px; margin: auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px;">
+        <h2 style="color: #111827; margin-bottom: 8px;">Verify Your ShopSphere Email</h2>
+        <p style="color: #374151;">Hi <strong>${fullName}</strong>,</p>
+        <p style="color: #374151;">Enter the 6-digit verification code below to complete your account registration (valid for 10 minutes):</p>
+        <div style="margin: 20px 0; padding: 14px 24px; background-color: #111827; color: #facc15; font-size: 28px; font-weight: bold; letter-spacing: 6px; text-align: center; border-radius: 10px;">
+          ${otp}
+        </div>
+        <p style="color: #6b7280; font-size: 13px;">If you did not request this code, you can safely ignore this email.</p>
+      </div>
+    `;
+
+    const delivered = await sendEmail({
+      toEmail: email,
+      toName: fullName,
+      subject: `${otp} is your ShopSphere verification code`,
+      htmlContent,
     });
+
+    if (!delivered) {
+      console.log(`=== OTP FOR ${email}: ${otp} ===`);
+    }
+
+    res.json({ message: `Verification OTP sent to ${email}` });
+  } catch (error) {
+    res.status(500).json({ message: "Failed to send OTP: " + error.message });
+  }
+});
+
+// Step 2: Verify 6-digit OTP and create verified User account
+router.post("/verify-otp", async (req, res) => {
+  try {
+    const email = req.body.email?.trim().toLowerCase();
+    const otp = req.body.otp?.trim();
+
+    if (!email || !otp) {
+      return res.status(400).json({ message: "Email and 6-digit OTP are required." });
+    }
+
+    const pending = await PendingUser.findOne({
+      email,
+      otpExpire: { $gt: new Date() },
+    });
+
+    if (!pending) {
+      return res.status(400).json({ message: "OTP has expired or was not requested. Please resend OTP." });
+    }
+
+    const inputHash = crypto.createHash("sha256").update(otp).digest("hex");
+    if (inputHash !== pending.otpHash) {
+      return res.status(400).json({ message: "Invalid verification code. Please check your email and try again." });
+    }
+
+    const existingUser = await User.findOne({ email });
+    if (existingUser) {
+      await PendingUser.deleteOne({ _id: pending._id });
+      return res.status(400).json({ message: "This email is already registered. Please log in instead." });
+    }
+
+    const user = await User.create({
+      fullName: pending.fullName,
+      email: pending.email,
+      password: pending.password,
+    });
+
+    await PendingUser.deleteOne({ _id: pending._id });
 
     res.status(201).json({
       _id: user._id,
@@ -46,11 +179,6 @@ router.post("/register", async (req, res) => {
       token: generateToken(user._id),
     });
   } catch (error) {
-    if (error.code === 11000) {
-      return res
-        .status(400)
-        .json({ message: "This email is already registered. Please log in instead." });
-    }
     res.status(500).json({ message: error.message });
   }
 });
@@ -101,7 +229,7 @@ router.post("/forgot-password", async (req, res) => {
     const clientUrl = (process.env.CLIENT_URL || "http://localhost:5173").replace(/\/$/, "");
     const resetUrl = `${clientUrl}/reset-password/${rawToken}`;
 
-    const emailHtml = `
+    const htmlContent = `
       <div style="font-family: Arial, sans-serif; max-width: 520px; margin: auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px;">
         <h2 style="color: #111827;">Reset Your ShopSphere Password</h2>
         <p>Hi <strong>${user.fullName}</strong>,</p>
@@ -112,58 +240,19 @@ router.post("/forgot-password", async (req, res) => {
       </div>
     `;
 
-    if (process.env.BREVO_API_KEY) {
-      const response = await fetch("https://api.brevo.com/v3/smtp/email", {
-        method: "POST",
-        headers: {
-          "accept": "application/json",
-          "api-key": process.env.BREVO_API_KEY,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          sender: {
-            name: "ShopSphere Support",
-            email: process.env.EMAIL_USER || "shopspheree.care@gmail.com",
-          },
-          to: [{ email: user.email, name: user.fullName }],
-          subject: "ShopSphere - Reset Your Password",
-          htmlContent: emailHtml,
-        }),
-      });
+    const delivered = await sendEmail({
+      toEmail: user.email,
+      toName: user.fullName,
+      subject: "ShopSphere - Reset Your Password",
+      htmlContent,
+    });
 
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({}));
-        throw new Error(errData.message || `Brevo API error (${response.status})`);
-      }
-
-      return res.json({ message: "Password reset link sent to your email inbox!" });
-    } else if (
-      process.env.EMAIL_USER &&
-      process.env.EMAIL_PASS &&
-      process.env.EMAIL_PASS !== "your_16_char_app_password"
-    ) {
-      const transporter = nodemailer.createTransport({
-        service: "gmail",
-        auth: {
-          user: process.env.EMAIL_USER,
-          pass: process.env.EMAIL_PASS,
-        },
-      });
-
-      await transporter.sendMail({
-        from: `"ShopSphere Support" <${process.env.EMAIL_USER}>`,
-        to: user.email,
-        subject: "ShopSphere - Reset Your Password",
-        html: emailHtml,
-      });
-
+    if (delivered) {
       return res.json({ message: "Password reset link sent to your email inbox!" });
     } else {
       console.log("=== PASSWORD RESET LINK ===");
       console.log(resetUrl);
-      return res.json({
-        message: "Reset link generated! Check your server console.",
-      });
+      return res.json({ message: "Reset link generated! Check your server console." });
     }
   } catch (error) {
     res.status(500).json({ message: "Failed to send reset email: " + error.message });
@@ -247,7 +336,6 @@ router.put("/profile", protect, async (req, res) => {
   }
 });
 
-// POST /api/auth/addresses (Add a saved address)
 router.post("/addresses", protect, async (req, res) => {
   try {
     const { label, phone, address } = req.body;
@@ -260,7 +348,6 @@ router.post("/addresses", protect, async (req, res) => {
   }
 });
 
-// DELETE /api/auth/addresses/:addrId (Remove a saved address)
 router.delete("/addresses/:addrId", protect, async (req, res) => {
   try {
     const user = await User.findById(req.user._id);
