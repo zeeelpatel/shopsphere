@@ -247,6 +247,66 @@ export default function ProductDetails() {
         </div>
       </div>
 
+      {/* Frequently Bought Together Bundle */}
+      {related.length > 0 && product.stock > 0 && related[0].stock > 0 && (
+        <div className="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
+          <h5 className="fw-bold mb-3">
+            <i className="bi bi-boxes text-warning me-2"></i>Frequently Bought Together
+          </h5>
+          <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div className="d-flex flex-wrap align-items-center gap-3">
+              <div className="d-flex align-items-center gap-2">
+                <img
+                  src={product.imageUrl}
+                  alt={product.name}
+                  className="rounded-3 border"
+                  style={{ width: "64px", height: "64px", objectFit: "cover" }}
+                />
+                <div className="small">
+                  <div className="fw-bold">{product.name}</div>
+                  <div className="text-muted">₹{product.price.toLocaleString("en-IN")}</div>
+                </div>
+              </div>
+              <span className="fs-4 fw-bold text-muted">+</span>
+              <Link
+                to={`/product/${related[0]._id}`}
+                className="d-flex align-items-center gap-2 text-decoration-none text-dark"
+              >
+                <img
+                  src={related[0].imageUrl}
+                  alt={related[0].name}
+                  className="rounded-3 border"
+                  style={{ width: "64px", height: "64px", objectFit: "cover" }}
+                />
+                <div className="small">
+                  <div className="fw-bold">{related[0].name}</div>
+                  <div className="text-muted">₹{related[0].price.toLocaleString("en-IN")}</div>
+                </div>
+              </Link>
+            </div>
+
+            <div className="text-end ms-auto">
+              <div className="small text-muted">Combined Bundle Total</div>
+              <div className="fs-5 fw-bold text-dark mb-2">
+                ₹{(product.price + related[0].price).toLocaleString("en-IN")}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  addToCart(product);
+                  addToCart(related[0]);
+                  setAdded(true);
+                  setTimeout(() => setAdded(false), 1200);
+                }}
+                className="btn btn-sm btn-warning fw-semibold px-3"
+              >
+                <i className="bi bi-bag-plus-fill me-1"></i>Add Both to Cart
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Customer Reviews Section with Helpful Upvotes */}
       <div className="row g-4 mb-4">
         <div className="col-lg-5">

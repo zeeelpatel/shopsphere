@@ -25,6 +25,8 @@ export default function Cart() {
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponError, setCouponError] = useState("");
+  const [availablePoints, setAvailablePoints] = useState(user?.rewardPoints ?? 0);
+  const [redeemPoints, setRedeemPoints] = useState(false);
 
   const discount = appliedCoupon ? appliedCoupon.discount : 0;
   const discountedSubtotal = Math.max(0, cartTotal - discount);
@@ -36,7 +38,9 @@ export default function Cart() {
   const discountRatio = cartTotal > 0 ? discountedSubtotal / cartTotal : 1;
   const taxableElectronicsAmount = electronicsSubtotal * discountRatio;
   const gstAmount = Math.round(taxableElectronicsAmount * 0.18);
-  const finalTotal = discountedSubtotal + gstAmount;
+  const prePointsTotal = discountedSubtotal + gstAmount;
+  const pointsDiscount = redeemPoints ? Math.min(availablePoints, prePointsTotal) : 0;
+  const finalTotal = Math.max(0, prePointsTotal - pointsDiscount);
 
   const handleApplyCoupon = async () => {
     setCouponError("");
@@ -83,6 +87,7 @@ export default function Cart() {
           couponCode: appliedCoupon?.code || "",
           discountAmount: discount,
           gstAmount,
+          pointsRedeemed: pointsDiscount,
           totalAmount: finalTotal,
           shippingAddress,
           phone,
@@ -232,8 +237,28 @@ export default function Cart() {
               {couponError && <div className="text-danger small mt-1">{couponError}</div>}
             </div>
 
-            <div className="d-flex justify-content-between mb-2">
-              <span className="text-muted">Subtotal</span>
+            {user && availablePoints > 0 && (
+              <div className="p-2 px-3 bg-warning-subtle border border-warning rounded-3 mb-3 d-flex justify-content-between align-items-center">
+                <div className="small">
+                  <div className="fw-bold text-dark">
+                    <i className="bi bi-award-fill text-warning me-1"></i>
+                    Use {availablePoints} Reward Points
+                  </div>
+                  <div className="text-muted" style={{ fontSize: "0.75rem" }}>1 Point = ₹1 instant savings</div>
+                </div>
+                <div className="form-check form-switch mb-0">
+                  <input
+                    className="form-check-input"
+                    type="checkbox"
+                    checked={redeemPoints}
+                    onChange={(e) => setRedeemPoints(e.target.checked)}
+                    id="redeemPointsSwitch"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="d-flex justify-content-between mb-2">              <span className="text-muted">Subtotal</span>
               <span className="fw-bold">₹{cartTotal.toLocaleString("en-IN")}</span>
             </div>
             {discount > 0 && (
@@ -252,6 +277,12 @@ export default function Cart() {
               <span className="text-muted">Shipping</span>
               <span className="text-success fw-semibold">Free</span>
             </div>
+            {pointsDiscount > 0 && (
+              <div className="d-flex justify-content-between mb-2 text-success">
+                <span>Reward Points Redeemed</span>
+                <span>-₹{pointsDiscount.toLocaleString("en-IN")}</span>
+              </div>
+            )}
             <hr />
             <div className="d-flex justify-content-between fs-5 fw-bold mb-4">
               <span>Grand Total</span>

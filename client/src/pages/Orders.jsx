@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { useCart } from "../context/CartContext";
 
 const STEPS = ["Confirmed", "Shipped", "Delivered"];
 
@@ -13,6 +15,8 @@ export default function Orders() {
   const [returnReason, setReturnReason] = useState("");
   const [submittingReturn, setSubmittingReturn] = useState(false);
   const { user } = useAuth();
+  const { addToCart } = useCart();
+  const navigate = useNavigate();
 
   const fetchOrders = async () => {
     try {
@@ -30,6 +34,21 @@ export default function Orders() {
   useEffect(() => {
     if (user) fetchOrders();
   }, [user]);
+
+  const handleReorder = (order) => {
+    order.items.forEach((item) => {
+      for (let i = 0; i < item.quantity; i++) {
+        addToCart({
+          _id: item.product,
+          name: item.name,
+          category: item.category,
+          price: item.price,
+          imageUrl: item.imageUrl,
+        });
+      }
+    });
+    navigate("/cart");
+  };
 
   const handleCancelOrder = async (orderId) => {
     try {
@@ -182,6 +201,12 @@ export default function Orders() {
                         {order.status}
                       </span>
                       <span className="fw-bold fs-5 mx-2">₹{order.totalAmount.toLocaleString("en-IN")}</span>
+                      <button
+                        onClick={() => handleReorder(order)}
+                        className="btn btn-sm btn-dark"
+                      >
+                        <i className="bi bi-arrow-repeat me-1"></i>Reorder
+                      </button>
                       <button
                         onClick={() => setSelectedInvoice(order)}
                         className="btn btn-sm btn-outline-dark"
