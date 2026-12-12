@@ -30,6 +30,7 @@ const productSchema = new mongoose.Schema(
     category: { type: String, required: true },
     stock: { type: Number, required: true, default: 10 },
     imageUrl: { type: String, required: true },
+    images: [{ type: String }],
     reviews: [reviewSchema],
     questions: [questionSchema],
     stockAlerts: [{ type: String, lowercase: true, trim: true }],

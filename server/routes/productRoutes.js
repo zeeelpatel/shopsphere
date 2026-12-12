@@ -131,17 +131,30 @@ router.post("/import-amazon", protect, adminOnly, async (req, res) => {
       else if (jsonPrice?.[1]) price = Math.round(Number(jsonPrice[1]));
       else if (symbolPrice?.[1]) price = Math.round(Number(symbolPrice[1].replace(/,/g, "")));
 
-      const hiRes = html.match(/data-old-hires="([^"]+)"/i);
+    // 3. Extract All High-Res Product Gallery Images
+    let galleryImages = [];
+    if (!isBlocked) {
+      const hiResMatches = [...html.matchAll(/data-old-hires="(https?:\/\/[^"]+)"/gi)].map((m) => decodeHtml(m[1]));
+      const hiResJsonMatches = [...html.matchAll(/"hiRes"\s*:\s*"(https?:\/\/[^"]+)"/gi)].map((m) => decodeHtml(m[1]));
+      const largeJsonMatches = [...html.matchAll(/"large"\s*:\s*"(https?:\/\/[^"]+)"/gi)].map((m) => decodeHtml(m[1]));
       const dynamicImg = html.match(/data-a-dynamic-image="(\{[^"]+\})"/i);
+      const dynamicUrls = dynamicImg?.[1]
+        ? [...decodeHtml(dynamicImg[1]).matchAll(/https?:\/\/[^"']+\.(?:jpg|jpeg|png|webp)/gi)].map((m) => m[0])
+        : [];
       const ogImg = html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i);
 
-      if (hiRes?.[1] && hiRes[1].startsWith("http")) {
-        imageUrl = hiRes[1];
-      } else if (dynamicImg?.[1]) {
-        const firstUrlMatch = decodeHtml(dynamicImg[1]).match(/https?:\/\/[^"']+\.(?:jpg|jpeg|png|webp)/i);
-        if (firstUrlMatch) imageUrl = firstUrlMatch[0];
-      }
-      if (!imageUrl && ogImg?.[1]) imageUrl = decodeHtml(ogImg[1]);
+      const combined = [
+        ...hiResMatches,
+        ...hiResJsonMatches,
+        ...largeJsonMatches,
+        ...dynamicUrls,
+        ...(ogImg?.[1] ? [decodeHtml(ogImg[1])] : []),
+      ].filter((u) => u && u.startsWith("http") && !u.includes("sprite") && !u.includes("icon"));
+
+      galleryImages = [...new Set(combined)].slice(0, 8);
+    }
+
+    let imageUrl = galleryImages[0] || "";
 
       const bulletsBlock = html.match(/id="feature-bullets"[\s\S]*?<ul[^>]*>([\s\S]*?)<\/ul>/i);
       if (bulletsBlock?.[1]) {
@@ -179,6 +192,7 @@ router.post("/import-amazon", protect, adminOnly, async (req, res) => {
     if (!imageUrl) {
       imageUrl = categoryFallbacks[category] || categoryFallbacks.Electronics;
     }
+    if (galleryImages.length === 0) galleryImages = [imageUrl];
 
     if (!description) {
       description = `${name} — Authentic ${category} item sourced from Amazon${asin ? ` (ASIN: ${asin})` : ""}.`;
@@ -191,6 +205,7 @@ router.post("/import-amazon", protect, adminOnly, async (req, res) => {
       category,
       stock: Number(stock) || 15,
       imageUrl,
+      images: galleryImages,
     };
 
     if (autoSave) {
@@ -277,7 +292,7 @@ router.put("/bulk-price", protect, adminOnly, async (req, res) => {
 
 router.put("/:id", protect, adminOnly, async (req, res) => {
   try {
-    const { name, description, price, category, stock, imageUrl } = req.body;
+    const { name, description, price, category, stock, imageUrl, images } = req.body;
     const product = await Product.findById(req.params.id);
     if (!product) return res.status(404).json({ message: "Product not found" });
 
@@ -292,6 +307,7 @@ router.put("/:id", protect, adminOnly, async (req, res) => {
     product.category = category ?? product.category;
     product.stock = nextStock;
     product.imageUrl = imageUrl ?? product.imageUrl;
+    if (Array.isArray(images)) product.images = images;
 
     const clientUrl = (process.env.CLIENT_URL || "https://shopsphere-seven-delta.vercel.app").replace(/\/$/, "");
     const productLink = `${clientUrl}/product/${product._id}`;
