@@ -176,6 +176,7 @@ router.post("/verify-otp", async (req, res) => {
       role: user.role,
       wishlist: [],
       savedAddresses: [],
+      rewardPoints: user.rewardPoints ?? 50,
       token: generateToken(user._id),
     });
   } catch (error) {
@@ -205,6 +206,7 @@ router.post("/login", async (req, res) => {
       role: user.role,
       wishlist: user.wishlist || [],
       savedAddresses: user.savedAddresses || [],
+      rewardPoints: user.rewardPoints ?? 0,
       token: generateToken(user._id),
     });
   } catch (error) {
@@ -291,8 +293,27 @@ router.post("/reset-password/:token", async (req, res) => {
         role: user.role,
         wishlist: user.wishlist || [],
         savedAddresses: user.savedAddresses || [],
+      rewardPoints: user.rewardPoints ?? 0,
         token: generateToken(user._id),
       },
+    });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.get("/me", protect, async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id).select("-password");
+    if (!user) return res.status(404).json({ message: "User not found" });
+    res.json({
+      _id: user._id,
+      fullName: user.fullName,
+      email: user.email,
+      role: user.role,
+      rewardPoints: user.rewardPoints ?? 0,
+      wishlist: user.wishlist || [],
+      savedAddresses: user.savedAddresses || [],
     });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -326,6 +347,7 @@ router.put("/profile", protect, async (req, res) => {
       role: updatedUser.role,
       wishlist: updatedUser.wishlist || [],
       savedAddresses: updatedUser.savedAddresses || [],
+      rewardPoints: updatedUser.rewardPoints ?? 0,
       token: generateToken(updatedUser._id),
     });
   } catch (error) {

@@ -18,6 +18,8 @@ const orderSchema = new mongoose.Schema(
     couponCode: { type: String, default: "" },
     discountAmount: { type: Number, default: 0 },
     gstAmount: { type: Number, default: 0 },
+    pointsRedeemed: { type: Number, default: 0 },
+    pointsEarned: { type: Number, default: 0 },
     totalAmount: { type: Number, required: true },
     shippingAddress: { type: String, required: true },
     phone: { type: String, required: true },

@@ -1,5 +1,6 @@
 import express from "express";
 import Order from "../models/Order.js";
+import User from "../models/User.js";
 import Product from "../models/Product.js";
 import Coupon from "../models/Coupon.js";
 import { protect, adminOnly } from "../middleware/authMiddleware.js";
@@ -90,6 +91,7 @@ router.post("/", protect, async (req, res) => {
       couponCode,
       discountAmount,
       gstAmount,
+      pointsRedeemed = 0,
       totalAmount,
       shippingAddress,
       phone,
@@ -106,6 +108,11 @@ router.post("/", protect, async (req, res) => {
       ? `${paymentMethod} (Ref: ${paymentId})`
       : paymentMethod;
 
+        const dbUser = await User.findById(req.user._id);
+    const availablePts = dbUser?.rewardPoints || 0;
+    const safePointsUsed = Math.max(0, Math.min(Number(pointsRedeemed) || 0, availablePts));
+    const earnedPts = Math.floor(Number(totalAmount || 0) / 100);
+
     const order = await Order.create({
       orderNumber,
       user: req.user._id,
@@ -114,11 +121,18 @@ router.post("/", protect, async (req, res) => {
       couponCode: couponCode || "",
       discountAmount: discountAmount || 0,
       gstAmount: gstAmount || 0,
+      pointsRedeemed: safePointsUsed,
+      pointsEarned: earnedPts,
       totalAmount,
       shippingAddress,
       phone,
       paymentMethod: formattedPayment,
     });
+
+    if (dbUser) {
+      dbUser.rewardPoints = Math.max(0, availablePts - safePointsUsed + earnedPts);
+      await dbUser.save();
+    }
 
     for (const item of items) {
       await Product.findByIdAndUpdate(item.product, {
@@ -164,8 +178,14 @@ router.put("/:id/cancel", protect, async (req, res) => {
         .json({ message: "Only confirmed orders that have not shipped can be cancelled." });
     }
 
-    order.status = "Cancelled";
+        order.status = "Cancelled";
     await order.save();
+
+    if (order.pointsRedeemed > 0 || order.pointsEarned > 0) {
+      await User.findByIdAndUpdate(req.user._id, {
+        $inc: { rewardPoints: (order.pointsRedeemed || 0) - (order.pointsEarned || 0) },
+      });
+    }
 
     for (const item of order.items) {
       await Product.findByIdAndUpdate(item.product, {
