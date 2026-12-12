@@ -11,6 +11,7 @@ export default function ProductDetails() {
   const { user, toggleWishlist } = useAuth();
 
   const [product, setProduct] = useState(null);
+  const [selectedImage, setSelectedImage] = useState("");
   const [related, setRelated] = useState([]);
   const [loading, setLoading] = useState(true);
   const [added, setAdded] = useState(false);
@@ -37,6 +38,7 @@ export default function ProductDetails() {
         const res = await axios.get(`/api/products/${id}`);
         const prod = res.data;
         setProduct(prod);
+        setSelectedImage((prod.images && prod.images[0]) || prod.imageUrl);
 
         const prev = JSON.parse(localStorage.getItem("shopsphere_recent") || "[]");
         const filtered = prev.filter((item) => item._id !== prod._id);
@@ -172,11 +174,34 @@ export default function ProductDetails() {
         <div className="row g-4 align-items-center">
           <div className="col-md-5">
             <img
-              src={product.imageUrl}
+              src={selectedImage || product.imageUrl}
               alt={product.name}
-              className="img-fluid rounded-4 w-100"
-              style={{ maxHeight: "380px", objectFit: "cover" }}
+              className="img-fluid rounded-4 w-100 border"
+              style={{ maxHeight: "380px", objectFit: "contain", backgroundColor: "#fff" }}
             />
+            {product.images && product.images.length > 1 && (
+              <div className="d-flex flex-wrap gap-2 mt-3">
+                {product.images.map((img, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setSelectedImage(img)}
+                    className={
+                      "btn p-1 rounded-3 border " +
+                      ((selectedImage || product.imageUrl) === img ? "border-dark border-2" : "border-light")
+                    }
+                    style={{ width: "62px", height: "62px", backgroundColor: "#fff" }}
+                  >
+                    <img
+                      src={img}
+                      alt={`${product.name} view ${idx + 1}`}
+                      className="w-100 h-100 rounded-2"
+                      style={{ objectFit: "cover" }}
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <div className="col-md-7">
             <span className="badge bg-light text-secondary border mb-2">{product.category}</span>

@@ -23,6 +23,7 @@ export default function Admin() {
     category: "Electronics",
     stock: 10,
     imageUrl: "",
+    images: [],
   });
 
   const [couponForm, setCouponForm] = useState({
@@ -100,7 +101,8 @@ export default function Admin() {
             price: parsed.price || "",
             category: parsed.category || "Electronics",
             stock: 15,
-            imageUrl: parsed.imageUrl || "",
+            imageUrl: parsed.imageUrl || (parsed.images && parsed.images[0]) || "",
+            images: Array.isArray(parsed.images) && parsed.images.length ? parsed.images : parsed.imageUrl ? [parsed.imageUrl] : [],
           });
           window.history.replaceState({}, "", "/admin");
         } catch {}
@@ -110,7 +112,7 @@ export default function Admin() {
 
   const resetForm = () => {
     setEditingId(null);
-    setForm({ name: "", description: "", price: "", category: "Electronics", stock: 10, imageUrl: "" });
+    setForm({ name: "", description: "", price: "", category: "Electronics", stock: 10, imageUrl: "", images: [] });
   };
 
   const handleImageUpload = async (e) => {
@@ -127,7 +129,7 @@ export default function Admin() {
           "Content-Type": "multipart/form-data",
         },
       });
-      setForm((prev) => ({ ...prev, imageUrl: res.data.imageUrl }));
+      setForm((prev) => ({ ...prev, imageUrl: prev.imageUrl || res.data.imageUrl, images: [...(prev.images || []), res.data.imageUrl] }));
     } catch (err) {
       alert(err.response?.data?.message || "Image upload failed");
     } finally {
@@ -167,7 +169,8 @@ export default function Admin() {
 
   const handleSaveProduct = async (e) => {
     e.preventDefault();
-    const payload = { ...form, price: Number(form.price), stock: Number(form.stock) };
+    const gallery = Array.isArray(form.images) && form.images.length > 0 ? form.images : form.imageUrl ? [form.imageUrl] : [];
+    const payload = { ...form, imageUrl: form.imageUrl || gallery[0] || "", images: gallery, price: Number(form.price), stock: Number(form.stock) };
     if (editingId) {
       await axios.put(`/api/products/${editingId}`, payload, { headers });
     } else {
@@ -186,6 +189,7 @@ export default function Admin() {
       category: product.category,
       stock: product.stock,
       imageUrl: product.imageUrl,
+      images: product.images?.length ? product.images : product.imageUrl ? [product.imageUrl] : [],
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -482,7 +486,7 @@ export default function Admin() {
           <button
             type="button"
             onClick={() => {
-              navigator.clipboard.writeText("javascript:(function(){var t=(document.getElementById('productTitle')||document.querySelector('h1'))?.innerText?.trim()||document.title;var pEl=document.querySelector('.a-price-whole');var p=pEl?parseInt(pEl.innerText.replace(/[^0-9]/g,''),10):1999;var imgEl=document.getElementById('landingImage')||document.querySelector('#imgTagWrapperId img');var img=imgEl?(imgEl.getAttribute('data-old-hires')||imgEl.src):'';var bullets=[...document.querySelectorAll('#feature-bullets li span.a-list-item')].map(e=>e.innerText.trim()).filter(x=>x.length>10).slice(0,3).join(' • ');var payload=encodeURIComponent(JSON.stringify({name:t.slice(0,140),price:p||1999,imageUrl:img,description:(bullets||t).slice(0,450)}));window.open('https://shopsphere-seven-delta.vercel.app/admin?amz_import='+payload,'_blank');})();");
+              navigator.clipboard.writeText("javascript:(function(){var t=(document.getElementById('productTitle')||document.querySelector('h1'))?.innerText?.trim()||document.title;var pEl=document.querySelector('.a-price-whole');var p=pEl?parseInt(pEl.innerText.replace(/[^0-9]/g,''),10):1999;var thumbs=[...document.querySelectorAll('#altImages img, #imageBlock img')].map(i=>i.getAttribute('data-old-hires')||i.src).filter(u=>u&&u.startsWith('http')&&!u.includes('play-button')&&!u.includes('360')).map(u=>u.replace(/\._[A-Z0-9_,]+_\./,'.'));var mainImg=document.getElementById('landingImage');if(mainImg){var mUrl=mainImg.getAttribute('data-old-hires')||mainImg.src;if(mUrl)thumbs.unshift(mUrl.replace(/\._[A-Z0-9_,]+_\./,'.'));}var imgs=[...new Set(thumbs)].slice(0,8);var bullets=[...document.querySelectorAll('#feature-bullets li span.a-list-item')].map(e=>e.innerText.trim()).filter(x=>x.length>10).slice(0,3).join(' • ');var payload=encodeURIComponent(JSON.stringify({name:t.slice(0,140),price:p||1999,imageUrl:imgs[0]||'',images:imgs,description:(bullets||t).slice(0,450)}));window.open('https://shopsphere-seven-delta.vercel.app/admin?amz_import='+payload,'_blank');})();");
               alert("1-Click Amazon Bookmarklet copied! Bookmark any page in Chrome, click Edit, and paste this into the URL field.");
             }}
             className="btn btn-sm btn-outline-warning text-dark fw-semibold"
@@ -639,6 +643,41 @@ export default function Admin() {
               required
             />
           </div>
+          {form.images && form.images.length > 0 && (
+            <div className="col-12">
+              <div className="small fw-semibold mb-1">
+                Product Gallery Images ({form.images.length} images attached):
+              </div>
+              <div className="d-flex flex-wrap gap-2">
+                {form.images.map((img, idx) => (
+                  <div key={idx} className="position-relative border rounded-3 p-1 bg-light" style={{ width: "68px", height: "68px" }}>
+                    <img
+                      src={img}
+                      alt={`Gallery ${idx + 1}`}
+                      className="w-100 h-100 rounded-2"
+                      style={{ objectFit: "cover" }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const filtered = form.images.filter((_, i) => i !== idx);
+                        setForm({
+                          ...form,
+                          images: filtered,
+                          imageUrl: idx === 0 ? filtered[0] || "" : form.imageUrl,
+                        });
+                      }}
+                      className="btn btn-danger btn-sm position-absolute top-0 end-0 p-0 d-flex align-items-center justify-content-center"
+                      style={{ width: "18px", height: "18px", fontSize: "10px" }}
+                      title="Remove image"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="col-12">
             <button type="submit" disabled={uploading} className="btn btn-dark">
               {editingId ? "Update Product" : "Add Product"}
