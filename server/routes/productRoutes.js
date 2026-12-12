@@ -50,6 +50,59 @@ router.post("/", protect, adminOnly, async (req, res) => {
   }
 });
 
+// PUT /api/products/bulk-price (Admin bulk category price adjustment + price drop notifications)
+router.put("/bulk-price", protect, adminOnly, async (req, res) => {
+  try {
+    const { category, percentChange } = req.body;
+    const pct = Number(percentChange);
+    if (!category || Number.isNaN(pct) || pct === 0 || pct <= -100) {
+      return res.status(400).json({ message: "Provide a valid category and non-zero percentage change." });
+    }
+
+    const filter = category === "All" ? {} : { category };
+    const products = await Product.find(filter);
+    const clientUrl = (process.env.CLIENT_URL || "https://shopsphere-seven-delta.vercel.app").replace(/\/$/, "");
+    let updatedCount = 0;
+
+    for (const product of products) {
+      const oldPrice = product.price;
+      const newPrice = Math.max(99, Math.round(oldPrice * (1 + pct / 100)));
+      if (newPrice === oldPrice) continue;
+
+      product.price = newPrice;
+
+      if (newPrice < oldPrice && product.priceAlerts?.length > 0) {
+        const subscribers = [...product.priceAlerts];
+        product.priceAlerts = [];
+        const productLink = `${clientUrl}/product/${product._id}`;
+
+        for (const subEmail of subscribers) {
+          sendEmail({
+            toEmail: subEmail,
+            subject: `Price Drop Alert: ${product.name} is now ₹${newPrice.toLocaleString("en-IN")}!`,
+            htmlContent: `
+              <div style="font-family: Arial, sans-serif; max-width: 520px; margin: auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px;">
+                <h2 style="color: #111827;">Price Drop on Your Watched Item!</h2>
+                <p><strong>${product.name}</strong> dropped from <del>₹${oldPrice.toLocaleString("en-IN")}</del> to <strong>₹${newPrice.toLocaleString("en-IN")}</strong>.</p>
+                <a href="${productLink}" style="display: inline-block; padding: 12px 24px; margin: 16px 0; background-color: #111827; color: #facc15; text-decoration: none; font-weight: bold; border-radius: 8px;">
+                  Grab This Deal
+                </a>
+              </div>
+            `,
+          }).catch((err) => console.error("Bulk price-drop email error:", err.message));
+        }
+      }
+
+      await product.save();
+      updatedCount++;
+    }
+
+    res.json({ message: `Updated prices for ${updatedCount} products.`, updatedCount });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 router.put("/:id", protect, adminOnly, async (req, res) => {
   try {
     const { name, description, price, category, stock, imageUrl } = req.body;
@@ -57,14 +110,40 @@ router.put("/:id", protect, adminOnly, async (req, res) => {
     if (!product) return res.status(404).json({ message: "Product not found" });
 
     const previousStock = product.stock;
+    const previousPrice = product.price;
     const nextStock = stock !== undefined ? Number(stock) : product.stock;
+    const nextPrice = price !== undefined ? Number(price) : product.price;
 
     product.name = name ?? product.name;
     product.description = description ?? product.description;
-    product.price = price !== undefined ? Number(price) : product.price;
+    product.price = nextPrice;
     product.category = category ?? product.category;
     product.stock = nextStock;
     product.imageUrl = imageUrl ?? product.imageUrl;
+
+    const clientUrl = (process.env.CLIENT_URL || "https://shopsphere-seven-delta.vercel.app").replace(/\/$/, "");
+    const productLink = `${clientUrl}/product/${product._id}`;
+
+    // Trigger price-drop emails if price decreased
+    const priceSubscribers = [...(product.priceAlerts || [])];
+    if (nextPrice < previousPrice && priceSubscribers.length > 0) {
+      product.priceAlerts = [];
+      for (const subscriberEmail of priceSubscribers) {
+        sendEmail({
+          toEmail: subscriberEmail,
+          subject: `Price Drop Alert: ${product.name} is now ₹${nextPrice.toLocaleString("en-IN")}!`,
+          htmlContent: `
+            <div style="font-family: Arial, sans-serif; max-width: 520px; margin: auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px;">
+              <h2 style="color: #111827;">Price Drop on Your Watched Item!</h2>
+              <p><strong>${product.name}</strong> dropped from <del>₹${previousPrice.toLocaleString("en-IN")}</del> to <strong>₹${nextPrice.toLocaleString("en-IN")}</strong>.</p>
+              <a href="${productLink}" style="display: inline-block; padding: 12px 24px; margin: 16px 0; background-color: #111827; color: #facc15; text-decoration: none; font-weight: bold; border-radius: 8px;">
+                Grab This Deal
+              </a>
+            </div>
+          `,
+        }).catch((err) => console.error("Price drop email error:", err.message));
+      }
+    }
 
     // Trigger back-in-stock emails if item was out of stock and is now restocked
     const subscribers = [...(product.stockAlerts || [])];
@@ -228,6 +307,27 @@ router.post("/:id/stock-alert", async (req, res) => {
     }
 
     res.json({ message: "You're on the list! We'll notify you as soon as it's back in stock." });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// POST /api/products/:id/price-alert (Subscribe for price-drop notification)
+router.post("/:id/price-alert", async (req, res) => {
+  try {
+    const email = req.body.email?.trim().toLowerCase();
+    if (!email) return res.status(400).json({ message: "Valid email is required" });
+
+    const product = await Product.findById(req.params.id);
+    if (!product) return res.status(404).json({ message: "Product not found" });
+
+    if (!product.priceAlerts) product.priceAlerts = [];
+    if (!product.priceAlerts.includes(email)) {
+      product.priceAlerts.push(email);
+      await product.save();
+    }
+
+    res.json({ message: "Price alert set! We'll email you immediately if the price drops." });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

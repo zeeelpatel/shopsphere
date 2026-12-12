@@ -1,4 +1,4 @@
-﻿import mongoose from "mongoose";
+import mongoose from "mongoose";
 
 const reviewSchema = new mongoose.Schema(
   {
@@ -33,6 +33,7 @@ const productSchema = new mongoose.Schema(
     reviews: [reviewSchema],
     questions: [questionSchema],
     stockAlerts: [{ type: String, lowercase: true, trim: true }],
+    priceAlerts: [{ type: String, lowercase: true, trim: true }],
     rating: { type: Number, default: 0 },
     numReviews: { type: Number, default: 0 },
   },
