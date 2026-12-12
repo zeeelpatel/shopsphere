@@ -24,6 +24,9 @@ const orderSchema = new mongoose.Schema(
     shippingAddress: { type: String, required: true },
     phone: { type: String, required: true },
     paymentMethod: { type: String, default: "Cash on Delivery" },
+    giftWrap: { type: Boolean, default: false },
+    giftMessage: { type: String, default: "" },
+    deliveryInstructions: { type: String, default: "" },
     status: {
       type: String,
       enum: ["Confirmed", "Shipped", "Delivered", "Cancelled"],

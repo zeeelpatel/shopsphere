@@ -302,6 +302,21 @@ router.post("/reset-password/:token", async (req, res) => {
   }
 });
 
+router.get("/wishlist/:userId", async (req, res) => {
+  try {
+    const user = await User.findById(req.params.userId)
+      .select("fullName wishlist")
+      .populate("wishlist");
+    if (!user) return res.status(404).json({ message: "Shared wishlist not found." });
+    res.json({
+      ownerName: user.fullName,
+      items: user.wishlist || [],
+    });
+  } catch (error) {
+    res.status(400).json({ message: "Invalid wishlist link." });
+  }
+});
+
 router.get("/me", protect, async (req, res) => {
   try {
     const user = await User.findById(req.user._id).select("-password");

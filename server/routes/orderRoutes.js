@@ -61,6 +61,43 @@ const formatOrderEmail = (order, customerName, heading, introText) => {
   `;
 };
 
+router.post("/track", async (req, res) => {
+  try {
+    const orderNumber = req.body.orderNumber?.trim().toUpperCase();
+    const contact = req.body.contact?.trim().toLowerCase();
+    if (!orderNumber || !contact) {
+      return res.status(400).json({ message: "Enter both Order Number and Phone or Email." });
+    }
+
+    const order = await Order.findOne({ orderNumber }).populate("user", "fullName email");
+    if (!order) {
+      return res.status(404).json({ message: "No order found with that Order Number." });
+    }
+
+    const matchesPhone = order.phone?.replace(/\s+/g, "").endsWith(contact.replace(/\s+/g, ""));
+    const matchesEmail = order.user?.email?.toLowerCase() === contact;
+
+    if (!matchesPhone && !matchesEmail) {
+      return res.status(403).json({ message: "Phone number or email does not match this order." });
+    }
+
+    res.json({
+      orderNumber: order.orderNumber,
+      status: order.status,
+      createdAt: order.createdAt,
+      updatedAt: order.updatedAt,
+      items: order.items,
+      totalAmount: order.totalAmount,
+      paymentMethod: order.paymentMethod,
+      shippingAddress: order.shippingAddress,
+      giftWrap: order.giftWrap,
+      returnRequest: order.returnRequest,
+    });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 router.post("/validate-coupon", protect, async (req, res) => {
   try {
     const code = req.body.code?.trim().toUpperCase();
@@ -97,6 +134,9 @@ router.post("/", protect, async (req, res) => {
       phone,
       paymentMethod,
       paymentId,
+      giftWrap = false,
+      giftMessage = "",
+      deliveryInstructions = "",
     } = req.body;
 
     if (!items || items.length === 0) {
@@ -127,6 +167,9 @@ router.post("/", protect, async (req, res) => {
       shippingAddress,
       phone,
       paymentMethod: formattedPayment,
+      giftWrap: Boolean(giftWrap),
+      giftMessage: giftWrap ? String(giftMessage || "").trim() : "",
+      deliveryInstructions: String(deliveryInstructions || "").trim(),
     });
 
     if (dbUser) {
