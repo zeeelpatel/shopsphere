@@ -356,7 +356,25 @@ export default function ProductDetails() {
 
         <div className="col-lg-7">
           <div className="card border-0 shadow-sm rounded-4 p-4">
-            <h5 className="fw-bold mb-3">Customer Reviews ({product.reviews?.length || 0})</h5>
+                        <h5 className="fw-bold mb-3">Customer Reviews ({product.reviews?.length || 0})</h5>
+
+            {product.reviews?.length > 0 && (
+              <div className="p-3 bg-light rounded-3 border mb-3">
+                {[5, 4, 3, 2, 1].map((star) => {
+                  const count = product.reviews.filter((r) => r.rating === star).length;
+                  const pct = Math.round((count / product.reviews.length) * 100);
+                  return (
+                    <div key={star} className="d-flex align-items-center gap-2 small mb-1">
+                      <span style={{ width: "44px" }} className="fw-semibold">{star} ★</span>
+                      <div className="progress flex-grow-1" style={{ height: "7px" }}>
+                        <div className="progress-bar bg-warning" style={{ width: `${pct}%` }}></div>
+                      </div>
+                      <span style={{ width: "36px" }} className="text-muted text-end">{count}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
             {!product.reviews || product.reviews.length === 0 ? (
               <p className="text-muted small mb-0">No reviews yet. Be the first to review this product!</p>
             ) : (
@@ -366,7 +384,12 @@ export default function ProductDetails() {
                   return (
                     <div key={rev._id} className="border-bottom pb-3">
                       <div className="d-flex justify-content-between align-items-center mb-1">
-                        <span className="fw-bold">{rev.name}</span>
+                                                <div>
+                          <span className="fw-bold me-2">{rev.name}</span>
+                          <span className="badge bg-success-subtle text-success border border-success" style={{ fontSize: "0.68rem" }}>
+                            <i className="bi bi-patch-check-fill me-1"></i>Verified Purchase
+                          </span>
+                        </div>
                         <span className="text-warning small">
                           {"★".repeat(rev.rating)}
                           {"☆".repeat(5 - rev.rating)}

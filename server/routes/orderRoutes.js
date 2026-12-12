@@ -151,7 +151,8 @@ router.post("/", protect, async (req, res) => {
         const dbUser = await User.findById(req.user._id);
     const availablePts = dbUser?.rewardPoints || 0;
     const safePointsUsed = Math.max(0, Math.min(Number(pointsRedeemed) || 0, availablePts));
-    const earnedPts = Math.floor(Number(totalAmount || 0) / 100);
+    const milestoneBonus = Number(subtotal || 0) >= 2000 ? 25 : 0;
+    const earnedPts = Math.floor(Number(totalAmount || 0) / 100) + milestoneBonus;
 
     const order = await Order.create({
       orderNumber,

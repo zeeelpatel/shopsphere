@@ -19,6 +19,7 @@ import Wishlist from "./pages/Wishlist";
 import Compare from "./pages/Compare";
 import OrderSuccess from "./pages/OrderSuccess";
 import Support from "./pages/Support";
+import TrackOrder from "./pages/TrackOrder";
 
 export default function App() {
   return (
@@ -34,6 +35,7 @@ export default function App() {
                 <Route path="/wishlist" element={<Wishlist />} />
                 <Route path="/compare" element={<Compare />} />
                 <Route path="/support" element={<Support />} />
+                <Route path="/track-order" element={<TrackOrder />} />
                 <Route path="/cart" element={<Cart />} />
                 <Route path="/order-success/:id" element={<OrderSuccess />} />
                 <Route path="/login" element={<Login />} />

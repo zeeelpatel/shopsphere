@@ -36,6 +36,9 @@ export default function Navbar() {
               </Link>
             </li>
             <li className="nav-item">
+              <Link className="nav-link" to="/track-order">Track Order</Link>
+            </li>
+            <li className="nav-item">
               <Link className="nav-link" to="/support">Support</Link>
             </li>
             {user?.role === "admin" && (

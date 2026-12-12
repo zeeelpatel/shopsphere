@@ -42,6 +42,8 @@ export default function Admin() {
   const [savingPayment, setSavingPayment] = useState(false);
 
   const [qaAnswers, setQaAnswers] = useState({});
+  const [invSearch, setInvSearch] = useState("");
+  const [invCategory, setInvCategory] = useState("All");
   const [ticketReplies, setTicketReplies] = useState({});
 
   const headers = { Authorization: "Bearer " + user?.token };
@@ -129,6 +131,15 @@ export default function Admin() {
       imageUrl: product.imageUrl,
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleQuickRestock = async (product) => {
+    await axios.put(
+      `/api/products/${product._id}`,
+      { stock: product.stock + 10 },
+      { headers }
+    );
+    loadData();
   };
 
   const handleDeleteProduct = async (id) => {
@@ -771,9 +782,37 @@ export default function Admin() {
         )}
       </div>
 
-      {/* Catalog Inventory Section */}
+            {/* Catalog Inventory Section */}
       <div className="card border-0 shadow-sm rounded-4 p-4 mb-4">
-        <h5 className="fw-bold mb-3">Catalog Inventory ({products.length})</h5>
+        <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <h5 className="fw-bold mb-0">Catalog Inventory ({products.length})</h5>
+          <div className="d-flex flex-wrap gap-2">
+            <input
+              type="text"
+              className="form-control form-control-sm"
+              style={{ width: "200px" }}
+              placeholder="Search catalog..."
+              value={invSearch}
+              onChange={(e) => setInvSearch(e.target.value)}
+            />
+            <select
+              className="form-select form-select-sm"
+              style={{ width: "175px" }}
+              value={invCategory}
+              onChange={(e) => setInvCategory(e.target.value)}
+            >
+              <option value="All">All Categories</option>
+              <option>Electronics</option>
+              <option>Audio & Wearables</option>
+              <option>Workspace</option>
+              <option>Lifestyle</option>
+              <option>Smart Home</option>
+              <option>Gaming & Consoles</option>
+              <option>Kitchen & Appliances</option>
+              <option>Fitness & Outdoor</option>
+            </select>
+          </div>
+        </div>
         <div className="table-responsive">
           <table className="table align-middle">
             <thead>
@@ -786,9 +825,22 @@ export default function Admin() {
               </tr>
             </thead>
             <tbody>
-              {products.map((p) => (
+                            {products
+                .filter(
+                  (p) =>
+                    (invCategory === "All" || p.category === invCategory) &&
+                    (!invSearch.trim() || p.name.toLowerCase().includes(invSearch.toLowerCase()))
+                )
+                .map((p) => (
                 <tr key={p._id}>
-                  <td className="fw-semibold">{p.name}</td>
+                  <td className="fw-semibold">
+                    {p.name}
+                    {p.stockAlerts?.length > 0 && (
+                      <span className="badge bg-info text-dark ms-2" title="Customers waiting for restock email">
+                        <i className="bi bi-bell-fill me-1"></i>{p.stockAlerts.length} waiting
+                      </span>
+                    )}
+                  </td>
                   <td>{p.category}</td>
                   <td>₹{p.price.toLocaleString("en-IN")}</td>
                   <td>
@@ -797,6 +849,13 @@ export default function Admin() {
                     </span>
                   </td>
                   <td className="text-end">
+                    <button
+                      onClick={() => handleQuickRestock(p)}
+                      className="btn btn-sm btn-outline-success me-2"
+                      title="Add +10 stock and notify waiting emails"
+                    >
+                      +10 Stock
+                    </button>
                     <button
                       onClick={() => startEditProduct(p)}
                       className="btn btn-sm btn-outline-primary me-2"

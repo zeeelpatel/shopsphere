@@ -12,6 +12,9 @@ export default function Cart() {
   const [shippingAddress, setShippingAddress] = useState("");
   const [phone, setPhone] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("Cash on Delivery");
+  const [giftWrap, setGiftWrap] = useState(false);
+  const [giftMessage, setGiftMessage] = useState("");
+  const [deliveryInstructions, setDeliveryInstructions] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -88,6 +91,9 @@ export default function Cart() {
           discountAmount: discount,
           gstAmount,
           pointsRedeemed: pointsDiscount,
+          giftWrap,
+          giftMessage,
+          deliveryInstructions,
           totalAmount: finalTotal,
           shippingAddress,
           phone,
@@ -156,7 +162,31 @@ export default function Cart() {
 
   return (
     <div className="container py-4">
-      <h2 className="fw-bold mb-4">Shopping Cart</h2>
+            <h2 className="fw-bold mb-3">Shopping Cart</h2>
+
+      {/* Express Shipping & +25 Bonus Points Milestone Bar */}
+      <div className="card border-0 shadow-sm rounded-4 p-3 mb-4 bg-white">
+        <div className="d-flex justify-content-between align-items-center small fw-semibold mb-1">
+          {cartTotal >= 2000 ? (
+            <span className="text-success">
+              <i className="bi bi-patch-check-fill me-1"></i>
+              Unlocked: Free Express Delivery + 25 Bonus Reward Points!
+            </span>
+          ) : (
+            <span>
+              Add <strong>₹{(2000 - cartTotal).toLocaleString("en-IN")}</strong> more to unlock{" "}
+              <span className="text-success">Free Express Delivery + 25 Bonus Points</span>
+            </span>
+          )}
+          <span>{Math.min(100, Math.round((cartTotal / 2000) * 100))}%</span>
+        </div>
+        <div className="progress" style={{ height: "7px" }}>
+          <div
+            className="progress-bar bg-success"
+            style={{ width: `${Math.min(100, Math.round((cartTotal / 2000) * 100))}%` }}
+          ></div>
+        </div>
+      </div>
       <div className="row g-4">
         <div className="col-lg-8">
           <div className="card border-0 shadow-sm rounded-4 p-3">
@@ -334,6 +364,39 @@ export default function Cart() {
                     onChange={(e) => setShippingAddress(e.target.value)}
                     required
                   ></textarea>
+                </div>
+                <div className="mb-3">
+                  <label className="form-label small fw-semibold">Delivery Instructions (Optional)</label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm"
+                    placeholder="e.g. Ring doorbell, leave at security gate"
+                    value={deliveryInstructions}
+                    onChange={(e) => setDeliveryInstructions(e.target.value)}
+                  />
+                </div>
+                <div className="mb-3 p-2 px-3 bg-light rounded-3 border">
+                  <div className="form-check">
+                    <input
+                      className="form-check-input"
+                      type="checkbox"
+                      id="giftWrapCheck"
+                      checked={giftWrap}
+                      onChange={(e) => setGiftWrap(e.target.checked)}
+                    />
+                    <label className="form-check-label small fw-semibold" htmlFor="giftWrapCheck">
+                      <i className="bi bi-gift text-danger me-1"></i>Add Complimentary Gift Wrap
+                    </label>
+                  </div>
+                  {giftWrap && (
+                    <input
+                      type="text"
+                      className="form-control form-control-sm mt-2"
+                      placeholder="Write a personal gift note..."
+                      value={giftMessage}
+                      onChange={(e) => setGiftMessage(e.target.value)}
+                    />
+                  )}
                 </div>
                 <div className="mb-3">
                   <label className="form-label small fw-semibold">Payment Method</label>
