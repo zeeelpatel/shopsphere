@@ -5,7 +5,7 @@ import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
 import { useCompare } from "../context/CompareContext";
 
-const CATEGORIES = ["All", "Electronics", "Audio & Wearables", "Workspace", "Lifestyle"];
+const CATEGORIES = ["All", "Electronics", "Audio & Wearables", "Workspace", "Lifestyle", "Smart Home", "Gaming & Consoles", "Kitchen & Appliances", "Fitness & Outdoor"];
 
 export default function Home() {
   const [products, setProducts] = useState([]);

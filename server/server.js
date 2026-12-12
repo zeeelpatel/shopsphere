@@ -11,6 +11,7 @@ import uploadRoutes from "./routes/uploadRoutes.js";
 import couponRoutes from "./routes/couponRoutes.js";
 import Coupon from "./models/Coupon.js";
 import * as seedModule from "./seed.js";
+import { seedExtraCategories } from "./seedExtra.js";
 
 dotenv.config();
 const app = express();
@@ -41,6 +42,7 @@ mongoose
     if (typeof runSeed === "function") {
       await runSeed();
     }
+    await seedExtraCategories();
 
     const couponCount = await Coupon.countDocuments();
     if (couponCount === 0) {

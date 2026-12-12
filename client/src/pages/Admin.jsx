@@ -282,7 +282,7 @@ export default function Admin() {
       .map((q) => ({ productId: p._id, productName: p.name, ...q }))
   );
 
-  const categoryStats = ["Electronics", "Audio & Wearables", "Workspace", "Lifestyle"].map((cat) => {
+  const categoryStats = ["Electronics", "Audio & Wearables", "Workspace", "Lifestyle", "Smart Home", "Gaming & Consoles", "Kitchen & Appliances", "Fitness & Outdoor"].map((cat) => {
     const catProducts = products.filter((p) => p.category === cat);
     const totalStock = catProducts.reduce((sum, p) => sum + p.stock, 0);
     return { name: cat, count: catProducts.length, totalStock };
@@ -413,6 +413,10 @@ export default function Admin() {
               <option>Audio & Wearables</option>
               <option>Workspace</option>
               <option>Lifestyle</option>
+              <option>Smart Home</option>
+              <option>Gaming & Consoles</option>
+              <option>Kitchen & Appliances</option>
+              <option>Fitness & Outdoor</option>
             </select>
           </div>
           <div className="col-md-2">
