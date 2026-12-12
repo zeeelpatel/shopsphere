@@ -85,8 +85,27 @@ export default function Admin() {
     }
   };
 
-  useEffect(() => {
-    if (user?.role === "admin") loadData();
+    useEffect(() => {
+    if (user?.role === "admin") {
+      loadData();
+      const params = new URLSearchParams(window.location.search);
+      const rawImport = params.get("amz_import");
+      if (rawImport) {
+        try {
+          const parsed = JSON.parse(decodeURIComponent(rawImport));
+          setEditingId(null);
+          setForm({
+            name: parsed.name || "",
+            description: parsed.description || "",
+            price: parsed.price || "",
+            category: parsed.category || "Electronics",
+            stock: 15,
+            imageUrl: parsed.imageUrl || "",
+          });
+          window.history.replaceState({}, "", "/admin");
+        } catch {}
+      }
+    }
   }, [user]);
 
   const resetForm = () => {
@@ -460,6 +479,17 @@ export default function Admin() {
               Paste any Amazon product link (amazon.in / amazon.com / amzn.in) to automatically extract its title, ₹ price, image, and specs onto ShopSphere.
             </small>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              navigator.clipboard.writeText("javascript:(function(){var t=(document.getElementById('productTitle')||document.querySelector('h1'))?.innerText?.trim()||document.title;var pEl=document.querySelector('.a-price-whole');var p=pEl?parseInt(pEl.innerText.replace(/[^0-9]/g,''),10):1999;var imgEl=document.getElementById('landingImage')||document.querySelector('#imgTagWrapperId img');var img=imgEl?(imgEl.getAttribute('data-old-hires')||imgEl.src):'';var bullets=[...document.querySelectorAll('#feature-bullets li span.a-list-item')].map(e=>e.innerText.trim()).filter(x=>x.length>10).slice(0,3).join(' • ');var payload=encodeURIComponent(JSON.stringify({name:t.slice(0,140),price:p||1999,imageUrl:img,description:(bullets||t).slice(0,450)}));window.open('https://shopsphere-seven-delta.vercel.app/admin?amz_import='+payload,'_blank');})();");
+              alert("1-Click Amazon Bookmarklet copied! Bookmark any page in Chrome, click Edit, and paste this into the URL field.");
+            }}
+            className="btn btn-sm btn-outline-warning text-dark fw-semibold"
+            title="Bypasses Amazon CAPTCHAs by grabbing live title, image, and ₹ price straight from your open Amazon tab"
+          >
+            <i className="bi bi-bookmark-star-fill me-1"></i>Copy 1-Click Amazon Bookmarklet
+          </button>
         </div>
         <div className="row g-2 align-items-center mt-1">
           <div className="col-md-5">
