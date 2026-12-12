@@ -1,4 +1,4 @@
-﻿import mongoose from "mongoose";
+import mongoose from "mongoose";
 
 const orderSchema = new mongoose.Schema(
   {
@@ -26,6 +26,17 @@ const orderSchema = new mongoose.Schema(
       type: String,
       enum: ["Confirmed", "Shipped", "Delivered", "Cancelled"],
       default: "Confirmed",
+    },
+    returnRequest: {
+      type: { type: String, enum: ["Return", "Replacement", ""], default: "" },
+      reason: { type: String, default: "" },
+      status: {
+        type: String,
+        enum: ["None", "Pending", "Approved", "Rejected"],
+        default: "None",
+      },
+      adminNote: { type: String, default: "" },
+      requestedAt: { type: Date },
     },
   },
   { timestamps: true }

@@ -239,4 +239,148 @@ router.put("/:id/status", protect, adminOnly, async (req, res) => {
   }
 });
 
+router.post("/:id/return", protect, async (req, res) => {
+  try {
+    const { type, reason } = req.body;
+    if (!["Return", "Replacement"].includes(type) || !reason?.trim()) {
+      return res.status(400).json({ message: "Select Return or Replacement and provide a reason." });
+    }
+
+    const order = await Order.findOne({ _id: req.params.id, user: req.user._id });
+    if (!order) return res.status(404).json({ message: "Order not found" });
+    if (order.status !== "Delivered") {
+      return res.status(400).json({ message: "Returns or replacements can only be requested after delivery." });
+    }
+    if (order.returnRequest?.status === "Pending" || order.returnRequest?.status === "Approved") {
+      return res.status(400).json({ message: "A return/replacement request is already active for this order." });
+    }
+
+    order.returnRequest = {
+      type,
+      reason: reason.trim(),
+      status: "Pending",
+      adminNote: "",
+      requestedAt: new Date(),
+    };
+    await order.save();
+    res.json(order);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.put("/:id/return-resolve", protect, adminOnly, async (req, res) => {
+  try {
+    const { status, adminNote } = req.body;
+    if (!["Approved", "Rejected"].includes(status)) {
+      return res.status(400).json({ message: "Invalid resolution status" });
+    }
+
+    const order = await Order.findById(req.params.id).populate("user", "fullName email");
+    if (!order) return res.status(404).json({ message: "Order not found" });
+
+    order.returnRequest.status = status;
+    order.returnRequest.adminNote = adminNote?.trim() || "";
+    await order.save();
+
+    if (status === "Approved" && order.returnRequest.type === "Return") {
+      for (const item of order.items) {
+        await Product.findByIdAndUpdate(item.product, { $inc: { stock: item.quantity } });
+      }
+    }
+
+    if (order.user?.email) {
+      sendEmail({
+        toEmail: order.user.email,
+        toName: order.user.fullName,
+        subject: `${order.returnRequest.type} Request ${status} — ${order.orderNumber}`,
+        htmlContent: `
+          <div style="font-family: Arial, sans-serif; max-width: 520px; margin: auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px;">
+            <h2 style="color: #111827;">${order.returnRequest.type} Request ${status}</h2>
+            <p>Hi <strong>${order.user.fullName}</strong>,</p>
+            <p>Your <strong>${order.returnRequest.type}</strong> request for order <strong>${order.orderNumber}</strong> has been <strong>${status}</strong>.</p>
+            ${order.returnRequest.adminNote ? `<p><strong>Admin Note:</strong> ${order.returnRequest.adminNote}</p>` : ""}
+          </div>
+        `,
+      }).catch((err) => console.error("Return email failed:", err.message));
+    }
+
+    res.json(order);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.post("/:id/return", protect, async (req, res) => {
+  try {
+    const { type, reason } = req.body;
+    if (!["Return", "Replacement"].includes(type) || !reason?.trim()) {
+      return res.status(400).json({ message: "Select Return or Replacement and provide a reason." });
+    }
+
+    const order = await Order.findOne({ _id: req.params.id, user: req.user._id });
+    if (!order) return res.status(404).json({ message: "Order not found" });
+    if (order.status !== "Delivered") {
+      return res.status(400).json({ message: "Returns or replacements can only be requested after delivery." });
+    }
+    if (order.returnRequest?.status === "Pending" || order.returnRequest?.status === "Approved") {
+      return res.status(400).json({ message: "A return/replacement request is already active for this order." });
+    }
+
+    order.returnRequest = {
+      type,
+      reason: reason.trim(),
+      status: "Pending",
+      adminNote: "",
+      requestedAt: new Date(),
+    };
+    await order.save();
+    res.json(order);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.put("/:id/return-resolve", protect, adminOnly, async (req, res) => {
+  try {
+    const { status, adminNote } = req.body;
+    if (!["Approved", "Rejected"].includes(status)) {
+      return res.status(400).json({ message: "Invalid resolution status" });
+    }
+
+    const order = await Order.findById(req.params.id).populate("user", "fullName email");
+    if (!order) return res.status(404).json({ message: "Order not found" });
+
+    order.returnRequest.status = status;
+    order.returnRequest.adminNote = adminNote?.trim() || "";
+    await order.save();
+
+    if (status === "Approved" && order.returnRequest.type === "Return") {
+      for (const item of order.items) {
+        await Product.findByIdAndUpdate(item.product, { $inc: { stock: item.quantity } });
+      }
+    }
+
+    if (order.user?.email) {
+      sendEmail({
+        toEmail: order.user.email,
+        toName: order.user.fullName,
+        subject: `${order.returnRequest.type} Request ${status} — ${order.orderNumber}`,
+        htmlContent: `
+          <div style="font-family: Arial, sans-serif; max-width: 520px; margin: auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px;">
+            <h2 style="color: #111827;">${order.returnRequest.type} Request ${status}</h2>
+            <p>Hi <strong>${order.user.fullName}</strong>,</p>
+            <p>Your <strong>${order.returnRequest.type}</strong> request for order <strong>${order.orderNumber}</strong> has been <strong>${status}</strong>.</p>
+            ${order.returnRequest.adminNote ? `<p><strong>Admin Note:</strong> ${order.returnRequest.adminNote}</p>` : ""}
+          </div>
+        `,
+      }).catch((err) => console.error("Return email failed:", err.message));
+    }
+
+    res.json(order);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 export default router;
