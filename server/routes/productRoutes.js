@@ -41,6 +41,129 @@ router.get("/:id", async (req, res) => {
   }
 });
 
+// Helper to decode basic HTML entities
+const decodeHtml = (str = "") =>
+  str
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/\s+/g, " ")
+    .trim();
+
+// POST /api/products/import-amazon (Fetch product details from an Amazon URL and optionally save)
+router.post("/import-amazon", protect, adminOnly, async (req, res) => {
+  try {
+    const { url, category = "Electronics", stock = 15, autoSave = true } = req.body;
+    if (!url || !/^https?:\/\//i.test(url.trim())) {
+      return res.status(400).json({ message: "Please provide a valid Amazon product URL (https://...)." });
+    }
+
+    const response = await fetch(url.trim(), {
+      redirect: "follow",
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "Accept-Language": "en-IN,en-GB;q=0.9,en-US;q=0.8,en;q=0.7",
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+      },
+    });
+
+    const html = await response.text();
+
+    // Detect Amazon CAPTCHA / bot block
+    if (html.includes("Enter the characters you see below") || html.includes("api-services-support@amazon.com")) {
+      return res.status(422).json({
+        message:
+          "Amazon blocked the automated datacenter request with a CAPTCHA. Paste the product title/image into the form below or try a different Amazon link.",
+      });
+    }
+
+    // 1. Extract Title
+    let name = "";
+    const titleSpan = html.match(/id="productTitle"[^>]*>([\s\S]*?)<\/span>/i);
+    const ogTitle = html.match(/<meta[^>]+property="og:title"[^>]+content="([^"]+)"/i);
+    const htmlTitle = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+
+    if (titleSpan?.[1]) name = decodeHtml(titleSpan[1].replace(/<[^>]+>/g, ""));
+    else if (ogTitle?.[1]) name = decodeHtml(ogTitle[1]);
+    else if (htmlTitle?.[1]) name = decodeHtml(htmlTitle[1].replace(/^Amazon\.in\s*:\s*/i, "").replace(/\s*:\s*Amazon\..*$/i, ""));
+
+    if (!name) {
+      return res.status(422).json({ message: "Could not extract product title from that URL." });
+    }
+
+    // 2. Extract Price (INR)
+    let price = 0;
+    const priceWhole = html.match(/class="a-price-whole"[^>]*>([\d,]+)/i);
+    const jsonPrice = html.match(/"priceAmount"\s*:\s*([\d.]+)/i);
+    const symbolPrice = html.match(/₹\s*([\d,]+(?:\.\d{1,2})?)/);
+
+    if (priceWhole?.[1]) price = Math.round(Number(priceWhole[1].replace(/,/g, "")));
+    else if (jsonPrice?.[1]) price = Math.round(Number(jsonPrice[1]));
+    else if (symbolPrice?.[1]) price = Math.round(Number(symbolPrice[1].replace(/,/g, "")));
+    if (!price || Number.isNaN(price)) price = 1999;
+
+    // 3. Extract High-Res Image URL
+    let imageUrl = "";
+    const hiRes = html.match(/data-old-hires="([^"]+)"/i);
+    const dynamicImg = html.match(/data-a-dynamic-image="(\{[^"]+\})"/i);
+    const ogImg = html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i);
+
+    if (hiRes?.[1] && hiRes[1].startsWith("http")) {
+      imageUrl = hiRes[1];
+    } else if (dynamicImg?.[1]) {
+      const firstUrlMatch = decodeHtml(dynamicImg[1]).match(/https?:\/\/[^"']+\.(?:jpg|jpeg|png|webp)/i);
+      if (firstUrlMatch) imageUrl = firstUrlMatch[0];
+    }
+    if (!imageUrl && ogImg?.[1]) imageUrl = decodeHtml(ogImg[1]);
+    if (!imageUrl) {
+      imageUrl = "https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=800&q=80";
+    }
+
+    // 4. Extract Feature Bullets / Description
+    let description = "";
+    const bulletsBlock = html.match(/id="feature-bullets"[\s\S]*?<ul[^>]*>([\s\S]*?)<\/ul>/i);
+    if (bulletsBlock?.[1]) {
+      const items = [...bulletsBlock[1].matchAll(/<span class="a-list-item"[^>]*>([\s\S]*?)<\/span>/gi)]
+        .map((m) => decodeHtml(m[1].replace(/<[^>]+>/g, "")))
+        .filter((t) => t.length > 10 && !/Make sure this fits/i.test(t))
+        .slice(0, 3);
+      if (items.length > 0) description = items.join(" • ");
+    }
+    if (!description) {
+      const ogDesc = html.match(/<meta[^>]+name="description"[^>]+content="([^"]+)"/i);
+      description = ogDesc?.[1] ? decodeHtml(ogDesc[1]) : `Imported product: ${name}`;
+    }
+
+    const extracted = {
+      name: name.slice(0, 140),
+      description: description.slice(0, 450),
+      price,
+      category,
+      stock: Number(stock) || 15,
+      imageUrl,
+    };
+
+    if (autoSave) {
+      const created = await Product.create(extracted);
+      return res.status(201).json({
+        message: "Product imported from Amazon and published to ShopSphere!",
+        product: created,
+        extracted,
+      });
+    }
+
+    res.json({
+      message: "Fetched Amazon product details into form!",
+      extracted,
+    });
+  } catch (error) {
+    res.status(500).json({ message: "Amazon import failed: " + error.message });
+  }
+});
+
 router.post("/", protect, adminOnly, async (req, res) => {
   try {
     const product = await Product.create(req.body);
