@@ -72,7 +72,7 @@ const humanizeSlug = (rawUrl = "") => {
   }
 };
 
-// POST /api/products/import-amazon (Multi-layer Amazon URL importer with ASIN + slug fallback)
+// POST /api/products/import-amazon (Multi-layer Amazon URL importer with ASIN + multi-image gallery + slug fallback)
 router.post("/import-amazon", protect, adminOnly, async (req, res) => {
   try {
     const { url, category = "Electronics", stock = 15, autoSave = true } = req.body;
@@ -81,9 +81,28 @@ router.post("/import-amazon", protect, adminOnly, async (req, res) => {
     }
 
     const rawUrl = url.trim();
-    const asin = extractAsin(rawUrl);
-    const domain = rawUrl.includes("amazon.com") ? "www.amazon.com" : "www.amazon.in";
-    const canonicalUrl = asin ? `https://${domain}/dp/${asin}` : rawUrl;
+    let resolvedUrl = rawUrl;
+    let asin = extractAsin(rawUrl);
+
+    if (!asin || /amzn\.in|a\.co/i.test(rawUrl)) {
+      try {
+        const headRes = await fetch(rawUrl, {
+          method: "GET",
+          redirect: "follow",
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+          },
+        });
+        if (headRes.url) {
+          resolvedUrl = headRes.url;
+          asin = extractAsin(resolvedUrl) || asin;
+        }
+      } catch {}
+    }
+
+    const domain = resolvedUrl.includes("amazon.com") ? "www.amazon.com" : "www.amazon.in";
+    const canonicalUrl = asin ? `https://${domain}/dp/${asin}` : resolvedUrl;
 
     let html = "";
     try {
@@ -109,11 +128,13 @@ router.post("/import-amazon", protect, adminOnly, async (req, res) => {
 
     let name = "";
     let price = 0;
-    let imageUrl = "";
+    let galleryImages = [];
     let description = "";
 
     if (!isBlocked) {
-      const titleSpan = html.match(/id="productTitle"[^>]*>([\s\S]*?)<\/span>/i) || html.match(/id="title"[^>]*>([\s\S]*?)<\/span>/i);
+      const titleSpan =
+        html.match(/id="productTitle"[^>]*>([\s\S]*?)<\/span>/i) ||
+        html.match(/id="title"[^>]*>([\s\S]*?)<\/span>/i);
       const ogTitle = html.match(/<meta[^>]+property="og:title"[^>]+content="([^"]+)"/i);
       const htmlTitle = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
 
@@ -131,9 +152,6 @@ router.post("/import-amazon", protect, adminOnly, async (req, res) => {
       else if (jsonPrice?.[1]) price = Math.round(Number(jsonPrice[1]));
       else if (symbolPrice?.[1]) price = Math.round(Number(symbolPrice[1].replace(/,/g, "")));
 
-    // 3. Extract All High-Res Product Gallery Images
-    let galleryImages = [];
-    if (!isBlocked) {
       const hiResMatches = [...html.matchAll(/data-old-hires="(https?:\/\/[^"]+)"/gi)].map((m) => decodeHtml(m[1]));
       const hiResJsonMatches = [...html.matchAll(/"hiRes"\s*:\s*"(https?:\/\/[^"]+)"/gi)].map((m) => decodeHtml(m[1]));
       const largeJsonMatches = [...html.matchAll(/"large"\s*:\s*"(https?:\/\/[^"]+)"/gi)].map((m) => decodeHtml(m[1]));
@@ -152,9 +170,6 @@ router.post("/import-amazon", protect, adminOnly, async (req, res) => {
       ].filter((u) => u && u.startsWith("http") && !u.includes("sprite") && !u.includes("icon"));
 
       galleryImages = [...new Set(combined)].slice(0, 8);
-    }
-
-    let imageUrl = galleryImages[0] || "";
 
       const bulletsBlock = html.match(/id="feature-bullets"[\s\S]*?<ul[^>]*>([\s\S]*?)<\/ul>/i);
       if (bulletsBlock?.[1]) {
@@ -166,9 +181,8 @@ router.post("/import-amazon", protect, adminOnly, async (req, res) => {
       }
     }
 
-    // Smart Fallback when Amazon WAF blocks datacenter IP: extract clean title from URL slug + category image
     if (!name) {
-      name = humanizeSlug(rawUrl) || (asin ? `Amazon Featured Product (${asin})` : "");
+      name = humanizeSlug(resolvedUrl) || humanizeSlug(rawUrl) || (asin ? `Amazon Featured Product (${asin})` : "");
     }
     if (!name) {
       return res.status(422).json({
@@ -189,9 +203,7 @@ router.post("/import-amazon", protect, adminOnly, async (req, res) => {
       "Fitness & Outdoor": "https://images.unsplash.com/photo-1583454110551-21f2fa2afe61?auto=format&fit=crop&w=800&q=80",
     };
 
-    if (!imageUrl) {
-      imageUrl = categoryFallbacks[category] || categoryFallbacks.Electronics;
-    }
+    const imageUrl = galleryImages[0] || categoryFallbacks[category] || categoryFallbacks.Electronics;
     if (galleryImages.length === 0) galleryImages = [imageUrl];
 
     if (!description) {
@@ -212,8 +224,8 @@ router.post("/import-amazon", protect, adminOnly, async (req, res) => {
       const created = await Product.create(extracted);
       return res.status(201).json({
         message: isBlocked
-          ? "Imported product title from Amazon link (Amazon hid price/photo from cloud IP — click Edit below if you want to tweak price or photo)!"
-          : "Product imported from Amazon and published to ShopSphere!",
+          ? "Imported product title from Amazon link (Amazon hid price/photos from cloud IP — use the 1-Click Bookmarklet for full gallery photos)!"
+          : `Product imported from Amazon with ${galleryImages.length} gallery image(s)!`,
         product: created,
         extracted,
       });
