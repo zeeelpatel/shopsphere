@@ -44,6 +44,10 @@ export default function Admin() {
   const [qaAnswers, setQaAnswers] = useState({});
   const [invSearch, setInvSearch] = useState("");
   const [invCategory, setInvCategory] = useState("All");
+  const [onlyLowStock, setOnlyLowStock] = useState(false);
+  const [bulkCat, setBulkCat] = useState("Electronics");
+  const [bulkPct, setBulkPct] = useState("-10");
+  const [bulkRunning, setBulkRunning] = useState(false);
   const [ticketReplies, setTicketReplies] = useState({});
 
   const headers = { Authorization: "Bearer " + user?.token };
@@ -131,6 +135,25 @@ export default function Admin() {
       imageUrl: product.imageUrl,
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleBulkPriceAdjust = async (e) => {
+    e.preventDefault();
+    if (!window.confirm(`Adjust prices in "${bulkCat}" by ${bulkPct}%?`)) return;
+    setBulkRunning(true);
+    try {
+      const res = await axios.put(
+        "/api/products/bulk-price",
+        { category: bulkCat, percentChange: Number(bulkPct) },
+        { headers }
+      );
+      alert(res.data.message);
+      loadData();
+    } catch (err) {
+      alert(err.response?.data?.message || "Bulk price update failed");
+    } finally {
+      setBulkRunning(false);
+    }
   };
 
   const handleQuickRestock = async (product) => {
@@ -782,22 +805,30 @@ export default function Admin() {
         )}
       </div>
 
-            {/* Catalog Inventory Section */}
+                  {/* Catalog Inventory Section */}
       <div className="card border-0 shadow-sm rounded-4 p-4 mb-4">
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
           <h5 className="fw-bold mb-0">Catalog Inventory ({products.length})</h5>
-          <div className="d-flex flex-wrap gap-2">
+          <div className="d-flex flex-wrap align-items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setOnlyLowStock((prev) => !prev)}
+              className={"btn btn-sm " + (onlyLowStock ? "btn-danger" : "btn-outline-danger")}
+            >
+              <i className="bi bi-exclamation-triangle me-1"></i>
+              Low Stock (≤5)
+            </button>
             <input
               type="text"
               className="form-control form-control-sm"
-              style={{ width: "200px" }}
+              style={{ width: "180px" }}
               placeholder="Search catalog..."
               value={invSearch}
               onChange={(e) => setInvSearch(e.target.value)}
             />
             <select
               className="form-select form-select-sm"
-              style={{ width: "175px" }}
+              style={{ width: "170px" }}
               value={invCategory}
               onChange={(e) => setInvCategory(e.target.value)}
             >
@@ -813,6 +844,50 @@ export default function Admin() {
             </select>
           </div>
         </div>
+
+        {/* Bulk Category Price Adjustment Bar */}
+        <form onSubmit={handleBulkPriceAdjust} className="row g-2 align-items-center bg-light p-2 px-3 rounded-3 border mb-3">
+          <div className="col-auto small fw-bold">
+            <i className="bi bi-percent text-warning me-1"></i>Bulk Price Sale / Adjust:
+          </div>
+          <div className="col-auto">
+            <select
+              className="form-select form-select-sm"
+              value={bulkCat}
+              onChange={(e) => setBulkCat(e.target.value)}
+            >
+              <option value="All">All Categories</option>
+              <option>Electronics</option>
+              <option>Audio & Wearables</option>
+              <option>Workspace</option>
+              <option>Lifestyle</option>
+              <option>Smart Home</option>
+              <option>Gaming & Consoles</option>
+              <option>Kitchen & Appliances</option>
+              <option>Fitness & Outdoor</option>
+            </select>
+          </div>
+          <div className="col-auto">
+            <div className="input-group input-group-sm" style={{ width: "125px" }}>
+              <input
+                type="number"
+                className="form-control"
+                value={bulkPct}
+                onChange={(e) => setBulkPct(e.target.value)}
+                required
+              />
+              <span className="input-group-text">%</span>
+            </div>
+          </div>
+          <div className="col-auto">
+            <button type="submit" disabled={bulkRunning} className="btn btn-sm btn-dark">
+              {bulkRunning ? "Applying..." : "Apply Price Change"}
+            </button>
+          </div>
+          <div className="col-auto small text-muted">
+            (e.g. <code>-10</code> for 10% off — triggers Price-Drop emails)
+          </div>
+        </form>
         <div className="table-responsive">
           <table className="table align-middle">
             <thead>
@@ -828,7 +903,7 @@ export default function Admin() {
                             {products
                 .filter(
                   (p) =>
-                    (invCategory === "All" || p.category === invCategory) &&
+                    (invCategory === "All" || p.category === invCategory) && (!onlyLowStock || p.stock <= 5) &&
                     (!invSearch.trim() || p.name.toLowerCase().includes(invSearch.toLowerCase()))
                 )
                 .map((p) => (

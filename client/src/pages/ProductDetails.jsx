@@ -25,6 +25,10 @@ export default function ProductDetails() {
   const [answerInputs, setAnswerInputs] = useState({});
   const [alertEmail, setAlertEmail] = useState(user?.email || "");
   const [alertMsg, setAlertMsg] = useState("");
+  const [priceAlertEmail, setPriceAlertEmail] = useState(user?.email || "");
+  const [priceAlertMsg, setPriceAlertMsg] = useState("");
+  const [showPriceAlertForm, setShowPriceAlertForm] = useState(false);
+  const [showEmiTable, setShowEmiTable] = useState(false);
 
   useEffect(() => {
     const fetchProduct = async () => {
@@ -127,6 +131,14 @@ export default function ProductDetails() {
     setAnswerInputs((prev) => ({ ...prev, [qId]: "" }));
   };
 
+  const handlePriceAlert = async (e) => {
+    e.preventDefault();
+    const res = await axios.post(`/api/products/${id}/price-alert`, {
+      email: priceAlertEmail,
+    });
+    setPriceAlertMsg(res.data.message);
+  };
+
   const handleStockAlert = async (e) => {
     e.preventDefault();
     const res = await axios.post(`/api/products/${id}/stock-alert`, {
@@ -184,7 +196,84 @@ export default function ProductDetails() {
               </span>
             </div>
 
-            <h3 className="fw-bold text-dark mb-3">₹{product.price.toLocaleString("en-IN")}</h3>
+                        <h3 className="fw-bold text-dark mb-2">₹{product.price.toLocaleString("en-IN")}</h3>
+
+            {/* Interactive EMI Estimator & Price-Drop Alert Bar */}
+            <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
+              {product.price >= 3000 && (
+                <button
+                  type="button"
+                  onClick={() => setShowEmiTable((prev) => !prev)}
+                  className="btn btn-sm btn-outline-dark"
+                >
+                  <i className="bi bi-credit-card-2-front me-1"></i>
+                  EMI from ₹{Math.round(product.price / 12).toLocaleString("en-IN")}/mo
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowPriceAlertForm((prev) => !prev)}
+                className="btn btn-sm btn-outline-warning text-dark fw-semibold"
+              >
+                <i className="bi bi-graph-down-arrow me-1"></i>Notify on Price Drop
+              </button>
+            </div>
+
+            {showEmiTable && product.price >= 3000 && (
+              <div className="card bg-light border rounded-3 p-3 mb-3 small" style={{ maxWidth: "440px" }}>
+                <div className="fw-bold mb-2">Estimated Monthly Installments (Credit Cards)</div>
+                <table className="table table-sm table-borderless mb-0">
+                  <thead>
+                    <tr className="text-muted border-bottom">
+                      <th>Tenure</th>
+                      <th>Interest</th>
+                      <th className="text-end">Monthly EMI</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[
+                      { months: 3, apr: 0, label: "No-Cost 0%" },
+                      { months: 6, apr: 0, label: "No-Cost 0%" },
+                      { months: 9, apr: 13, label: "13% p.a." },
+                      { months: 12, apr: 14, label: "14% p.a." },
+                    ].map((plan) => {
+                      const totalWithInt = product.price * (1 + (plan.apr / 100) * (plan.months / 12));
+                      const monthly = Math.round(totalWithInt / plan.months);
+                      return (
+                        <tr key={plan.months}>
+                          <td className="fw-semibold">{plan.months} Months</td>
+                          <td>{plan.label}</td>
+                          <td className="text-end fw-bold">₹{monthly.toLocaleString("en-IN")}/mo</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {showPriceAlertForm && (
+              <div className="p-3 bg-warning-subtle border border-warning rounded-3 mb-3" style={{ maxWidth: "440px" }}>
+                <div className="small fw-bold mb-2">
+                  <i className="bi bi-bell-fill text-warning me-1"></i>Get an email when this price drops
+                </div>
+                {priceAlertMsg ? (
+                  <div className="text-success small fw-semibold">{priceAlertMsg}</div>
+                ) : (
+                  <form onSubmit={handlePriceAlert} className="input-group input-group-sm">
+                    <input
+                      type="email"
+                      className="form-control"
+                      placeholder="Enter your email"
+                      value={priceAlertEmail}
+                      onChange={(e) => setPriceAlertEmail(e.target.value)}
+                      required
+                    />
+                    <button type="submit" className="btn btn-dark">Set Alert</button>
+                  </form>
+                )}
+              </div>
+            )}
             <p className="text-muted mb-4">{product.description}</p>
 
             <div className="mb-4">

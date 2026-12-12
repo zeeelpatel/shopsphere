@@ -5,7 +5,8 @@ import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
 
 export default function Cart() {
-  const { cart, updateQuantity, removeFromCart, clearCart, cartTotal } = useCart();
+  const { cart, addToCart, updateQuantity, removeFromCart, clearCart, cartTotal } = useCart();
+  const [savedForLater, setSavedForLater] = useState(() => JSON.parse(localStorage.getItem('shopsphere_saved_cart') || '[]'));
   const { user } = useAuth();
   const navigate = useNavigate();
 
@@ -44,6 +45,26 @@ export default function Cart() {
   const prePointsTotal = discountedSubtotal + gstAmount;
   const pointsDiscount = redeemPoints ? Math.min(availablePoints, prePointsTotal) : 0;
   const finalTotal = Math.max(0, prePointsTotal - pointsDiscount);
+
+  const handleSaveForLater = (item) => {
+    const updated = [item, ...savedForLater.filter((s) => s._id !== item._id)];
+    setSavedForLater(updated);
+    localStorage.setItem("shopsphere_saved_cart", JSON.stringify(updated));
+    removeFromCart(item._id);
+  };
+
+  const handleMoveBackToCart = (item) => {
+    addToCart(item);
+    const updated = savedForLater.filter((s) => s._id !== item._id);
+    setSavedForLater(updated);
+    localStorage.setItem("shopsphere_saved_cart", JSON.stringify(updated));
+  };
+
+  const handleRemoveSavedItem = (id) => {
+    const updated = savedForLater.filter((s) => s._id !== id);
+    setSavedForLater(updated);
+    localStorage.setItem("shopsphere_saved_cart", JSON.stringify(updated));
+  };
 
   const handleApplyCoupon = async () => {
     setCouponError("");
@@ -229,7 +250,14 @@ export default function Cart() {
                     onClick={() => updateQuantity(item._id, item.quantity + 1)}
                   >+</button>
                   <button
-                    className="btn btn-sm btn-outline-danger ms-2"
+                    className="btn btn-sm btn-outline-secondary ms-2"
+                    onClick={() => handleSaveForLater(item)}
+                    title="Save for Later"
+                  >
+                    Save for Later
+                  </button>
+                  <button
+                    className="btn btn-sm btn-outline-danger ms-1"
                     onClick={() => removeFromCart(item._id)}
                   >
                     <i className="bi bi-trash"></i>
@@ -238,6 +266,49 @@ export default function Cart() {
               </div>
             ))}
           </div>
+
+          {/* Saved For Later Shelf */}
+          {savedForLater.length > 0 && (
+            <div className="card border-0 shadow-sm rounded-4 p-3 mt-4">
+              <h6 className="fw-bold mb-3">
+                <i className="bi bi-bookmark-heart text-warning me-2"></i>
+                Saved for Later ({savedForLater.length})
+              </h6>
+              {savedForLater.map((item) => (
+                <div
+                  key={item._id}
+                  className="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2"
+                >
+                  <div className="d-flex align-items-center gap-2">
+                    <img
+                      src={item.imageUrl}
+                      alt={item.name}
+                      className="rounded"
+                      style={{ width: "48px", height: "48px", objectFit: "cover" }}
+                    />
+                    <div className="small">
+                      <div className="fw-bold">{item.name}</div>
+                      <div className="text-muted">₹{item.price.toLocaleString("en-IN")}</div>
+                    </div>
+                  </div>
+                  <div className="d-flex gap-2">
+                    <button
+                      onClick={() => handleMoveBackToCart(item)}
+                      className="btn btn-sm btn-dark"
+                    >
+                      Move to Cart
+                    </button>
+                    <button
+                      onClick={() => handleRemoveSavedItem(item._id)}
+                      className="btn btn-sm btn-outline-danger"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="col-lg-4">

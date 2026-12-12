@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import axios from "axios";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { useCompare } from "../context/CompareContext";
@@ -9,6 +11,57 @@ export default function Navbar() {
   const { cartCount } = useCart();
   const { compareList } = useCompare();
   const navigate = useNavigate();
+  const [notifications, setNotifications] = useState([]);
+
+  useEffect(() => {
+    if (!user?.token) {
+      setNotifications([]);
+      return;
+    }
+    const headers = { Authorization: "Bearer " + user.token };
+    Promise.all([
+      axios.get("/api/orders/my", { headers }).catch(() => ({ data: [] })),
+      axios.get("/api/support/my", { headers }).catch(() => ({ data: [] })),
+      axios.get("/api/auth/me", { headers }).catch(() => ({ data: {} })),
+    ]).then(([ordRes, tktRes, meRes]) => {
+      const alerts = [];
+      (ordRes.data || []).slice(0, 3).forEach((o) => {
+        alerts.push({
+          id: o._id,
+          icon: "bi-box-seam text-primary",
+          text: `Order ${o.orderNumber} is currently ${o.status}`,
+          link: "/orders",
+        });
+        if (o.returnRequest?.status && o.returnRequest.status !== "None") {
+          alerts.push({
+            id: o._id + "-ret",
+            icon: "bi-arrow-return-left text-warning",
+            text: `${o.returnRequest.type} for ${o.orderNumber}: ${o.returnRequest.status}`,
+            link: "/orders",
+          });
+        }
+      });
+      (tktRes.data || [])
+        .filter((t) => t.status === "Resolved")
+        .slice(0, 2)
+        .forEach((t) => {
+          alerts.push({
+            id: t._id,
+            icon: "bi-headset text-success",
+            text: `Support ticket ${t.ticketNumber} has a reply`,
+            link: "/support",
+          });
+        });
+      const pts = meRes.data?.rewardPoints ?? user.rewardPoints ?? 0;
+      alerts.push({
+        id: "pts",
+        icon: "bi-award-fill text-warning",
+        text: `Reward Wallet: ${pts} Points available (₹${pts} value)`,
+        link: "/profile",
+      });
+      setNotifications(alerts);
+    });
+  }, [user]);
 
   const handleLogout = () => {
     logout();
@@ -75,6 +128,41 @@ export default function Navbar() {
 
         {/* Always-Visible Top-Right User Controls */}
         <div className="d-flex align-items-center gap-2 ms-auto">
+          {user && (
+            <div className="dropdown">
+              <button
+                className="btn btn-sm btn-outline-light position-relative py-1 px-2"
+                type="button"
+                data-bs-toggle="dropdown"
+                aria-expanded="false"
+                title="Notifications"
+              >
+                <i className="bi bi-bell fs-6"></i>
+                {notifications.length > 0 && (
+                  <span className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
+                    {notifications.length}
+                  </span>
+                )}
+              </button>
+              <ul
+                className="dropdown-menu dropdown-menu-end shadow border-0 rounded-3 mt-2"
+                style={{ width: "290px", zIndex: 1055 }}
+              >
+                <li className="px-3 py-2 border-bottom fw-bold small">Activity & Alerts</li>
+                {notifications.map((n) => (
+                  <li key={n.id}>
+                    <Link
+                      to={n.link}
+                      className="dropdown-item py-2 small d-flex align-items-start gap-2 text-wrap border-bottom"
+                    >
+                      <i className={`bi ${n.icon} mt-1`}></i>
+                      <span>{n.text}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {user ? (
             <div className="dropdown">
               <button
