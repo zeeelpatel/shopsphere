@@ -8,6 +8,7 @@ export default function Admin() {
   const [orders, setOrders] = useState([]);
   const [users, setUsers] = useState([]);
   const [coupons, setCoupons] = useState([]);
+  const [tickets, setTickets] = useState([]);
   const [editingId, setEditingId] = useState(null);
   const [uploading, setUploading] = useState(false);
 
@@ -27,19 +28,51 @@ export default function Admin() {
     label: "",
   });
 
+  const [paymentForm, setPaymentForm] = useState({
+    payeeName: "ShopSphere",
+    upiId: "",
+    qrProviderLabel: "FamPay / Bank UPI",
+    customQrImageUrl: "",
+    dealActive: true,
+    dealTitle: "Flash Deal of the Day — Extra 15% Off!",
+    dealSubtitle: "Limited-time savings on Electronics, Audio & Workspace essentials.",
+    dealCode: "FESTIVE15",
+    dealEndTime: "",
+  });
+  const [savingPayment, setSavingPayment] = useState(false);
+
+  const [qaAnswers, setQaAnswers] = useState({});
+  const [ticketReplies, setTicketReplies] = useState({});
+
   const headers = { Authorization: "Bearer " + user?.token };
 
   const loadData = async () => {
-    const [prodRes, ordRes, userRes, coupRes] = await Promise.all([
+    const [prodRes, ordRes, userRes, coupRes, payRes, tktRes] = await Promise.all([
       axios.get("/api/products"),
       axios.get("/api/orders", { headers }),
       axios.get("/api/auth/users", { headers }),
       axios.get("/api/coupons", { headers }),
+      axios.get("/api/settings/payment"),
+      axios.get("/api/support", { headers }),
     ]);
     setProducts(prodRes.data);
     setOrders(ordRes.data);
     setUsers(userRes.data);
     setCoupons(coupRes.data);
+    setTickets(tktRes.data);
+    if (payRes.data) {
+      setPaymentForm({
+        payeeName: payRes.data.payeeName || "ShopSphere",
+        upiId: payRes.data.upiId || "",
+        qrProviderLabel: payRes.data.qrProviderLabel || "FamPay / Bank UPI",
+        customQrImageUrl: payRes.data.customQrImageUrl || "",
+        dealActive: payRes.data.dealActive ?? true,
+        dealTitle: payRes.data.dealTitle || "",
+        dealSubtitle: payRes.data.dealSubtitle || "",
+        dealCode: payRes.data.dealCode || "",
+        dealEndTime: payRes.data.dealEndTime || "",
+      });
+    }
   };
 
   useEffect(() => {
@@ -103,6 +136,37 @@ export default function Admin() {
     loadData();
   };
 
+  const handleSavePaymentSettings = async (e) => {
+    e.preventDefault();
+    setSavingPayment(true);
+    try {
+      await axios.put("/api/settings/payment", paymentForm, { headers });
+      alert("Storefront Deal & FamPay / Bank UPI QR settings saved!");
+    } catch (err) {
+      alert(err.response?.data?.message || "Failed to save settings");
+    } finally {
+      setSavingPayment(false);
+    }
+  };
+
+  const handleQrImageUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const formData = new FormData();
+    formData.append("image", file);
+    try {
+      const res = await axios.post("/api/upload", formData, {
+        headers: {
+          Authorization: "Bearer " + user?.token,
+          "Content-Type": "multipart/form-data",
+        },
+      });
+      setPaymentForm((prev) => ({ ...prev, customQrImageUrl: res.data.imageUrl }));
+    } catch (err) {
+      alert(err.response?.data?.message || "QR image upload failed");
+    }
+  };
+
   const handleCreateCoupon = async (e) => {
     e.preventDefault();
     try {
@@ -129,6 +193,28 @@ export default function Admin() {
     loadData();
   };
 
+  const handleResolveReturn = async (orderId, status) => {
+    const adminNote = window.prompt(`Optional note for ${status} decision:`, "") ?? "";
+    await axios.put(`/api/orders/${orderId}/return-resolve`, { status, adminNote }, { headers });
+    loadData();
+  };
+
+  const handleAnswerProductQuestion = async (productId, qId) => {
+    const answer = qaAnswers[qId]?.trim();
+    if (!answer) return;
+    await axios.put(`/api/products/${productId}/questions/${qId}/answer`, { answer }, { headers });
+    setQaAnswers((prev) => ({ ...prev, [qId]: "" }));
+    loadData();
+  };
+
+  const handleReplyTicket = async (ticketId) => {
+    const adminReply = ticketReplies[ticketId]?.trim();
+    if (!adminReply) return;
+    await axios.put(`/api/support/${ticketId}/reply`, { adminReply }, { headers });
+    setTicketReplies((prev) => ({ ...prev, [ticketId]: "" }));
+    loadData();
+  };
+
   const handleTogglePermission = async (targetUser) => {
     const newRole = targetUser.role === "admin" ? "customer" : "admin";
     await axios.put(
@@ -151,6 +237,7 @@ export default function Admin() {
       "Total (INR)",
       "Payment Method",
       "Status",
+      "Return Status",
       "Shipping Address",
     ];
 
@@ -165,6 +252,7 @@ export default function Admin() {
       o.totalAmount,
       `"${(o.paymentMethod || "").replace(/"/g, '""')}"`,
       o.status,
+      o.returnRequest?.status || "None",
       `"${(o.shippingAddress || "").replace(/"/g, '""')}"`,
     ]);
 
@@ -187,6 +275,12 @@ export default function Admin() {
   const activeOrders = orders.filter((o) => o.status !== "Cancelled");
   const totalRevenue = activeOrders.reduce((sum, o) => sum + o.totalAmount, 0);
   const lowStockCount = products.filter((p) => p.stock <= 5).length;
+
+  const unansweredQuestions = products.flatMap((p) =>
+    (p.questions || [])
+      .filter((q) => !q.answer)
+      .map((q) => ({ productId: p._id, productName: p.name, ...q }))
+  );
 
   const categoryStats = ["Electronics", "Audio & Wearables", "Workspace", "Lifestyle"].map((cat) => {
     const catProducts = products.filter((p) => p.category === cat);
@@ -219,8 +313,10 @@ export default function Admin() {
         </div>
         <div className="col-sm-6 col-lg-3">
           <div className="card border-0 shadow-sm rounded-4 p-3">
-            <div className="small text-muted">Catalog Products</div>
-            <div className="fs-4 fw-bold">{products.length}</div>
+            <div className="small text-muted">Open Support Tickets</div>
+            <div className="fs-4 fw-bold text-primary">
+              {tickets.filter((t) => t.status === "Open").length}
+            </div>
           </div>
         </div>
         <div className="col-sm-6 col-lg-3">
@@ -379,6 +475,114 @@ export default function Admin() {
         </form>
       </div>
 
+      {/* FamPay / Bank UPI QR & Flash Deal Banner Settings */}
+      <div className="card border-0 shadow-sm rounded-4 p-4 mb-4">
+        <h5 className="fw-bold mb-1">
+          <i className="bi bi-qr-code text-warning me-2"></i>FamPay / Bank UPI QR & Deal Banner Settings
+        </h5>
+        <small className="text-muted d-block mb-3">
+          Configure your checkout UPI QR code (FamPay or Bank UPI) and your Storefront Deal of the Day banner.
+        </small>
+        <form onSubmit={handleSavePaymentSettings} className="row g-3 align-items-end">
+          <div className="col-md-3">
+            <label className="form-label small fw-semibold">UPI ID (FamPay or Bank)</label>
+            <input
+              type="text"
+              className="form-control"
+              placeholder="yourname@fam or name@okaxis"
+              value={paymentForm.upiId}
+              onChange={(e) => setPaymentForm({ ...paymentForm, upiId: e.target.value })}
+            />
+          </div>
+          <div className="col-md-3">
+            <label className="form-label small fw-semibold">Payee / Store Name</label>
+            <input
+              type="text"
+              className="form-control"
+              placeholder="ShopSphere"
+              value={paymentForm.payeeName}
+              onChange={(e) => setPaymentForm({ ...paymentForm, payeeName: e.target.value })}
+            />
+          </div>
+          <div className="col-md-2">
+            <label className="form-label small fw-semibold">Checkout Label</label>
+            <input
+              type="text"
+              className="form-control"
+              placeholder="FamPay / Bank UPI"
+              value={paymentForm.qrProviderLabel}
+              onChange={(e) => setPaymentForm({ ...paymentForm, qrProviderLabel: e.target.value })}
+            />
+          </div>
+          <div className="col-md-4">
+            <label className="form-label small fw-semibold">Or Upload Static QR Screenshot</label>
+            <div className="input-group">
+              <input
+                type="text"
+                className="form-control"
+                placeholder="QR image URL (optional)"
+                value={paymentForm.customQrImageUrl}
+                onChange={(e) => setPaymentForm({ ...paymentForm, customQrImageUrl: e.target.value })}
+              />
+              <label className="btn btn-outline-dark mb-0">
+                <i className="bi bi-upload"></i>
+                <input type="file" accept="image/*" hidden onChange={handleQrImageUpload} />
+              </label>
+            </div>
+          </div>
+
+          <div className="col-12"><hr className="my-1" /></div>
+
+          <div className="col-md-4">
+            <label className="form-label small fw-semibold">Deal Banner Headline</label>
+            <input
+              type="text"
+              className="form-control"
+              value={paymentForm.dealTitle}
+              onChange={(e) => setPaymentForm({ ...paymentForm, dealTitle: e.target.value })}
+            />
+          </div>
+          <div className="col-md-4">
+            <label className="form-label small fw-semibold">Deal Subtitle</label>
+            <input
+              type="text"
+              className="form-control"
+              value={paymentForm.dealSubtitle}
+              onChange={(e) => setPaymentForm({ ...paymentForm, dealSubtitle: e.target.value })}
+            />
+          </div>
+          <div className="col-md-2">
+            <label className="form-label small fw-semibold">Deal Promo Code</label>
+            <input
+              type="text"
+              className="form-control text-uppercase"
+              value={paymentForm.dealCode}
+              onChange={(e) => setPaymentForm({ ...paymentForm, dealCode: e.target.value })}
+            />
+          </div>
+          <div className="col-md-2">
+            <div className="form-check form-switch mb-2">
+              <input
+                className="form-check-input"
+                type="checkbox"
+                checked={paymentForm.dealActive}
+                onChange={(e) => setPaymentForm({ ...paymentForm, dealActive: e.target.checked })}
+                id="dealActiveSwitch"
+              />
+              <label className="form-check-label small fw-semibold" htmlFor="dealActiveSwitch">
+                Banner Active
+              </label>
+            </div>
+          </div>
+
+          <div className="col-12">
+            <button type="submit" disabled={savingPayment} className="btn btn-dark">
+              {savingPayment ? "Saving..." : "Save Storefront & UPI Settings"}
+            </button>
+          </div>
+        </form>
+      </div>
+
       {/* Promo Code Manager Section */}
       <div className="card border-0 shadow-sm rounded-4 p-4 mb-4">
         <h5 className="fw-bold mb-3">
@@ -471,6 +675,96 @@ export default function Admin() {
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* Unanswered Product Q&A Moderation Queue */}
+      {unansweredQuestions.length > 0 && (
+        <div className="card border-0 shadow-sm rounded-4 p-4 mb-4">
+          <h5 className="fw-bold mb-3">
+            <i className="bi bi-chat-left-dots-fill text-warning me-2"></i>
+            Unanswered Product Questions ({unansweredQuestions.length})
+          </h5>
+          <div className="d-flex flex-column gap-3">
+            {unansweredQuestions.map((q) => (
+              <div key={q._id} className="p-3 bg-light rounded-3 border">
+                <div className="small fw-bold text-primary mb-1">{q.productName}</div>
+                <div className="small mb-2">
+                  <strong>Q ({q.userName}):</strong> {q.question}
+                </div>
+                <div className="input-group input-group-sm">
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="Type official seller reply..."
+                    value={qaAnswers[q._id] || ""}
+                    onChange={(e) => setQaAnswers((prev) => ({ ...prev, [q._id]: e.target.value }))}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleAnswerProductQuestion(q.productId, q._id)}
+                    className="btn btn-dark"
+                  >
+                    Publish Answer
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Customer Support Ticket Inbox */}
+      <div className="card border-0 shadow-sm rounded-4 p-4 mb-4">
+        <h5 className="fw-bold mb-3">
+          <i className="bi bi-headset text-warning me-2"></i>Customer Support Inbox ({tickets.length})
+        </h5>
+        {tickets.length === 0 ? (
+          <p className="text-muted small mb-0">No support tickets received yet.</p>
+        ) : (
+          <div className="d-flex flex-column gap-3">
+            {tickets.map((t) => (
+              <div key={t._id} className="p-3 bg-light rounded-3 border">
+                <div className="d-flex flex-wrap justify-content-between align-items-center mb-1">
+                  <div className="fw-bold small">
+                    {t.ticketNumber} • {t.subject}{" "}
+                    {t.orderNumber && <span className="badge bg-dark ms-1">{t.orderNumber}</span>}
+                  </div>
+                  <span className={"badge " + (t.status === "Resolved" ? "bg-success" : "bg-warning text-dark")}>
+                    {t.status}
+                  </span>
+                </div>
+                <div className="small text-muted mb-1">
+                  From: {t.name} ({t.email})
+                </div>
+                <p className="small mb-2">{t.message}</p>
+                {t.adminReply ? (
+                  <div className="small text-success fw-semibold">
+                    <i className="bi bi-check2-circle me-1"></i>Replied: {t.adminReply}
+                  </div>
+                ) : (
+                  <div className="input-group input-group-sm">
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="Write reply (emails customer automatically via Brevo)..."
+                      value={ticketReplies[t._id] || ""}
+                      onChange={(e) =>
+                        setTicketReplies((prev) => ({ ...prev, [t._id]: e.target.value }))
+                      }
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleReplyTicket(t._id)}
+                      className="btn btn-dark"
+                    >
+                      Send Reply
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Catalog Inventory Section */}
@@ -592,10 +886,10 @@ export default function Admin() {
         </div>
       </div>
 
-      {/* Customer Orders Section */}
+      {/* Customer Orders & Return Approvals Section */}
       <div className="card border-0 shadow-sm rounded-4 p-4">
         <div className="d-flex justify-content-between align-items-center mb-3">
-          <h5 className="fw-bold mb-0">Customer Orders ({orders.length})</h5>
+          <h5 className="fw-bold mb-0">Customer Orders & Returns ({orders.length})</h5>
           {orders.length > 0 && (
             <button onClick={handleExportOrdersCsv} className="btn btn-sm btn-outline-dark">
               <i className="bi bi-file-earmark-spreadsheet me-1"></i>Export Sales CSV
@@ -609,31 +903,76 @@ export default function Admin() {
                 <th>Order #</th>
                 <th>Customer</th>
                 <th>Total</th>
-                <th>Address</th>
+                <th>Return / Replacement</th>
                 <th>Status</th>
               </tr>
             </thead>
             <tbody>
-              {orders.map((o) => (
-                <tr key={o._id}>
-                  <td className="fw-bold">{o.orderNumber}</td>
-                  <td>{o.user?.fullName}</td>
-                  <td>₹{o.totalAmount.toLocaleString("en-IN")}</td>
-                  <td className="small">{o.shippingAddress}</td>
-                  <td>
-                    <select
-                      className="form-select form-select-sm"
-                      value={o.status}
-                      onChange={(e) => handleStatusChange(o._id, e.target.value)}
-                    >
-                      <option>Confirmed</option>
-                      <option>Shipped</option>
-                      <option>Delivered</option>
-                      <option>Cancelled</option>
-                    </select>
-                  </td>
-                </tr>
-              ))}
+              {orders.map((o) => {
+                const req = o.returnRequest;
+                const hasReq = req && req.status && req.status !== "None";
+                return (
+                  <tr key={o._id}>
+                    <td className="fw-bold">{o.orderNumber}</td>
+                    <td>
+                      <div>{o.user?.fullName}</div>
+                      <div className="small text-muted">{o.shippingAddress}</div>
+                    </td>
+                    <td>₹{o.totalAmount.toLocaleString("en-IN")}</td>
+                    <td className="small">
+                      {!hasReq ? (
+                        <span className="text-muted">—</span>
+                      ) : (
+                        <div>
+                          <span className="fw-semibold">{req.type}:</span> {req.reason}
+                          <div className="mt-1 d-flex gap-1 align-items-center">
+                            <span
+                              className={
+                                "badge " +
+                                (req.status === "Approved"
+                                  ? "bg-success"
+                                  : req.status === "Rejected"
+                                  ? "bg-danger"
+                                  : "bg-warning text-dark")
+                              }
+                            >
+                              {req.status}
+                            </span>
+                            {req.status === "Pending" && (
+                              <>
+                                <button
+                                  onClick={() => handleResolveReturn(o._id, "Approved")}
+                                  className="btn btn-sm btn-success py-0 px-2"
+                                >
+                                  Approve
+                                </button>
+                                <button
+                                  onClick={() => handleResolveReturn(o._id, "Rejected")}
+                                  className="btn btn-sm btn-danger py-0 px-2"
+                                >
+                                  Reject
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      <select
+                        className="form-select form-select-sm"
+                        value={o.status}
+                        onChange={(e) => handleStatusChange(o._id, e.target.value)}
+                      >
+                        <option>Confirmed</option>
+                        <option>Shipped</option>
+                        <option>Delivered</option>
+                        <option>Cancelled</option>
+                      </select>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

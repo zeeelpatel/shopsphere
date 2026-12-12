@@ -35,6 +35,9 @@ export default function Navbar() {
                 Compare {compareList.length > 0 && <span className="badge bg-warning text-dark ms-1">{compareList.length}</span>}
               </Link>
             </li>
+            <li className="nav-item">
+              <Link className="nav-link" to="/support">Support</Link>
+            </li>
             {user?.role === "admin" && (
               <li className="nav-item">
                 <Link className="nav-link text-warning fw-semibold" to="/admin">

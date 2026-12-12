@@ -8,6 +8,10 @@ export default function Orders() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedInvoice, setSelectedInvoice] = useState(null);
+  const [returnOrderId, setReturnOrderId] = useState(null);
+  const [returnType, setReturnType] = useState("Replacement");
+  const [returnReason, setReturnReason] = useState("");
+  const [submittingReturn, setSubmittingReturn] = useState(false);
   const { user } = useAuth();
 
   const fetchOrders = async () => {
@@ -37,6 +41,25 @@ export default function Orders() {
       fetchOrders();
     } catch (err) {
       alert(err.response?.data?.message || "Unable to cancel order");
+    }
+  };
+
+  const handleSubmitReturn = async (e) => {
+    e.preventDefault();
+    setSubmittingReturn(true);
+    try {
+      await axios.post(
+        `/api/orders/${returnOrderId}/return`,
+        { type: returnType, reason: returnReason },
+        { headers: { Authorization: "Bearer " + user.token } }
+      );
+      setReturnOrderId(null);
+      setReturnReason("");
+      fetchOrders();
+    } catch (err) {
+      alert(err.response?.data?.message || "Failed to submit return request");
+    } finally {
+      setSubmittingReturn(false);
     }
   };
 
@@ -143,6 +166,8 @@ export default function Orders() {
             {orders.map((order) => {
               const currentStep = STEPS.indexOf(order.status);
               const isCancelled = order.status === "Cancelled";
+              const req = order.returnRequest;
+              const hasRequest = req && req.status && req.status !== "None";
               return (
                 <div key={order._id} className="card border-0 shadow-sm rounded-4 p-4">
                   <div className="d-flex flex-wrap justify-content-between align-items-center border-bottom pb-3 mb-3">
@@ -171,8 +196,83 @@ export default function Orders() {
                           Cancel Order
                         </button>
                       )}
+                      {order.status === "Delivered" && !hasRequest && (
+                        <button
+                          onClick={() => {
+                            setReturnOrderId(order._id);
+                            setReturnType("Replacement");
+                            setReturnReason("");
+                          }}
+                          className="btn btn-sm btn-outline-warning text-dark fw-semibold"
+                        >
+                          <i className="bi bi-arrow-return-left me-1"></i>Return / Replace
+                        </button>
+                      )}
                     </div>
                   </div>
+
+                  {/* Return/Replacement Status Banner */}
+                  {hasRequest && (
+                    <div className="alert alert-light border d-flex flex-wrap justify-content-between align-items-center py-2 mb-3 small">
+                      <div>
+                        <strong>{req.type} Request:</strong> {req.reason}
+                        {req.adminNote && <div className="text-muted mt-1">Admin Note: {req.adminNote}</div>}
+                      </div>
+                      <span
+                        className={
+                          "badge " +
+                          (req.status === "Approved"
+                            ? "bg-success"
+                            : req.status === "Rejected"
+                            ? "bg-danger"
+                            : "bg-warning text-dark")
+                        }
+                      >
+                        {req.status}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Inline Return/Replacement Request Form */}
+                  {returnOrderId === order._id && (
+                    <form onSubmit={handleSubmitReturn} className="p-3 bg-light rounded-3 border mb-3">
+                      <div className="fw-bold small mb-2">Request Return or Replacement</div>
+                      <div className="row g-2">
+                        <div className="col-sm-3">
+                          <select
+                            className="form-select form-select-sm"
+                            value={returnType}
+                            onChange={(e) => setReturnType(e.target.value)}
+                          >
+                            <option value="Replacement">Replacement</option>
+                            <option value="Return">Return & Refund</option>
+                          </select>
+                        </div>
+                        <div className="col-sm-6">
+                          <input
+                            type="text"
+                            className="form-control form-control-sm"
+                            placeholder="Reason (e.g. Damaged packaging, wrong size)"
+                            value={returnReason}
+                            onChange={(e) => setReturnReason(e.target.value)}
+                            required
+                          />
+                        </div>
+                        <div className="col-sm-3 d-flex gap-1">
+                          <button type="submit" disabled={submittingReturn} className="btn btn-sm btn-dark flex-grow-1">
+                            Submit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setReturnOrderId(null)}
+                            className="btn btn-sm btn-outline-secondary"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    </form>
+                  )}
 
                   {/* Order Tracking Progress Timeline */}
                   {!isCancelled && (

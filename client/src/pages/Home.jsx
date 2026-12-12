@@ -19,6 +19,10 @@ export default function Home() {
   const [addedId, setAddedId] = useState(null);
   const [recentlyViewed, setRecentlyViewed] = useState([]);
 
+  const [dealSettings, setDealSettings] = useState(null);
+  const [timeLeft, setTimeLeft] = useState("");
+  const [copiedCode, setCopiedCode] = useState(false);
+
   const { addToCart } = useCart();
   const { user, toggleWishlist } = useAuth();
   const { compareList, toggleCompare, clearCompare } = useCompare();
@@ -27,7 +31,42 @@ export default function Home() {
   useEffect(() => {
     const saved = localStorage.getItem("shopsphere_recent");
     if (saved) setRecentlyViewed(JSON.parse(saved));
+
+    axios
+      .get("/api/settings/payment")
+      .then((res) => setDealSettings(res.data))
+      .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!dealSettings?.dealActive) return;
+
+    const getTargetTime = () => {
+      if (dealSettings.dealEndTime) {
+        const parsed = new Date(dealSettings.dealEndTime).getTime();
+        if (!Number.isNaN(parsed)) return parsed;
+      }
+      const endOfDay = new Date();
+      endOfDay.setHours(23, 59, 59, 999);
+      return endOfDay.getTime();
+    };
+
+    const tick = () => {
+      const diff = getTargetTime() - Date.now();
+      if (diff <= 0) {
+        setTimeLeft("00h : 00m : 00s");
+        return;
+      }
+      const hrs = String(Math.floor(diff / (1000 * 60 * 60))).padStart(2, "0");
+      const mins = String(Math.floor((diff / (1000 * 60)) % 60)).padStart(2, "0");
+      const secs = String(Math.floor((diff / 1000) % 60)).padStart(2, "0");
+      setTimeLeft(`${hrs}h : ${mins}m : ${secs}s`);
+    };
+
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [dealSettings]);
 
   const fetchProducts = async () => {
     setLoading(true);
@@ -42,7 +81,7 @@ export default function Home() {
       setProducts(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       console.error(err);
-      setFetchError("Could not connect to backend server (). Make sure the server terminal is running.");
+      setFetchError("Could not connect to backend server. Make sure the server is running.");
     } finally {
       setLoading(false);
     }
@@ -67,6 +106,13 @@ export default function Home() {
     await toggleWishlist(productId);
   };
 
+  const handleCopyDealCode = () => {
+    if (!dealSettings?.dealCode) return;
+    navigator.clipboard.writeText(dealSettings.dealCode);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 1800);
+  };
+
   const clearFilters = () => {
     setCategory("All");
     setSearch("");
@@ -77,6 +123,33 @@ export default function Home() {
 
   return (
     <div className="container py-3 py-md-4">
+      {/* Live Flash Deal Countdown Strip */}
+      {dealSettings?.dealActive && (
+        <div className="alert alert-warning border-0 shadow-sm rounded-4 d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 px-3 py-2">
+          <div className="d-flex align-items-center gap-2">
+            <span className="badge bg-dark text-warning">
+              <i className="bi bi-lightning-charge-fill me-1"></i>DEAL OF THE DAY
+            </span>
+            <span className="fw-bold small text-dark">{dealSettings.dealTitle}</span>
+            <span className="d-none d-md-inline small text-muted">— {dealSettings.dealSubtitle}</span>
+          </div>
+          <div className="d-flex align-items-center gap-2">
+            {timeLeft && (
+              <span className="badge bg-danger font-monospace px-2 py-1">{timeLeft}</span>
+            )}
+            {dealSettings.dealCode && (
+              <button
+                type="button"
+                onClick={handleCopyDealCode}
+                className="btn btn-sm btn-dark py-0 px-2 fw-semibold"
+              >
+                {copiedCode ? "Copied!" : `Code: ${dealSettings.dealCode}`}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Fluid Hero Banner */}
       <div className="p-3 p-sm-4 p-md-5 mb-3 mb-md-4 rounded-4 bg-dark text-light shadow-sm">
         <div className="row align-items-center g-3">
@@ -165,7 +238,7 @@ export default function Home() {
         </div>
       </div>
 
-      {/* Multi-Display Product Grid (2 cols on Phone/Half-Web, 3 on Tablet, 4 on Desktop) */}
+      {/* Product Grid */}
       {loading ? (
         <div className="text-center py-5">
           <div className="spinner-border text-dark" role="status"></div>
