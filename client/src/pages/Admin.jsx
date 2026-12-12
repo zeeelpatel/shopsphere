@@ -11,6 +11,10 @@ export default function Admin() {
   const [tickets, setTickets] = useState([]);
   const [editingId, setEditingId] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [amazonUrl, setAmazonUrl] = useState("");
+  const [amazonCategory, setAmazonCategory] = useState("Electronics");
+  const [amazonStock, setAmazonStock] = useState(15);
+  const [importingAmazon, setImportingAmazon] = useState(false);
 
   const [form, setForm] = useState({
     name: "",
@@ -109,6 +113,36 @@ export default function Admin() {
       alert(err.response?.data?.message || "Image upload failed");
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleImportFromAmazon = async (autoSave = true) => {
+    if (!amazonUrl.trim()) return;
+    setImportingAmazon(true);
+    try {
+      const res = await axios.post(
+        "/api/products/import-amazon",
+        {
+          url: amazonUrl.trim(),
+          category: amazonCategory,
+          stock: Number(amazonStock) || 15,
+          autoSave,
+        },
+        { headers }
+      );
+      if (autoSave) {
+        alert(res.data.message);
+        setAmazonUrl("");
+        loadData();
+      } else if (res.data.extracted) {
+        setEditingId(null);
+        setForm(res.data.extracted);
+        alert("Details loaded into the Add Product form below—review and click Add Product!");
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || "Could not import from Amazon URL");
+    } finally {
+      setImportingAmazon(false);
     }
   };
 
@@ -410,6 +444,76 @@ export default function Admin() {
                 </div>
               );
             })}
+          </div>
+        </div>
+      </div>
+
+      {/* Auto-Import Product from Amazon URL */}
+      <div className="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
+        <div className="d-flex justify-content-between align-items-center mb-2">
+          <div>
+            <h5 className="fw-bold mb-0">
+              <i className="bi bi-cloud-download-fill text-warning me-2"></i>
+              Auto-Import Product from Amazon
+            </h5>
+            <small className="text-muted">
+              Paste any Amazon product link (amazon.in / amazon.com / amzn.in) to automatically extract its title, ₹ price, image, and specs onto ShopSphere.
+            </small>
+          </div>
+        </div>
+        <div className="row g-2 align-items-center mt-1">
+          <div className="col-md-5">
+            <input
+              type="url"
+              className="form-control"
+              placeholder="https://www.amazon.in/dp/..."
+              value={amazonUrl}
+              onChange={(e) => setAmazonUrl(e.target.value)}
+            />
+          </div>
+          <div className="col-md-2">
+            <select
+              className="form-select"
+              value={amazonCategory}
+              onChange={(e) => setAmazonCategory(e.target.value)}
+            >
+              <option>Electronics</option>
+              <option>Audio & Wearables</option>
+              <option>Workspace</option>
+              <option>Lifestyle</option>
+              <option>Smart Home</option>
+              <option>Gaming & Consoles</option>
+              <option>Kitchen & Appliances</option>
+              <option>Fitness & Outdoor</option>
+            </select>
+          </div>
+          <div className="col-md-2">
+            <input
+              type="number"
+              className="form-control"
+              placeholder="Stock"
+              value={amazonStock}
+              onChange={(e) => setAmazonStock(e.target.value)}
+            />
+          </div>
+          <div className="col-md-3 d-flex gap-2">
+            <button
+              type="button"
+              disabled={importingAmazon || !amazonUrl.trim()}
+              onClick={() => handleImportFromAmazon(true)}
+              className="btn btn-dark flex-grow-1 fw-semibold"
+            >
+              {importingAmazon ? "Importing..." : "Import & Publish"}
+            </button>
+            <button
+              type="button"
+              disabled={importingAmazon || !amazonUrl.trim()}
+              onClick={() => handleImportFromAmazon(false)}
+              className="btn btn-outline-secondary"
+              title="Fill form first so you can edit price or title before saving"
+            >
+              Preview
+            </button>
           </div>
         </div>
       </div>
